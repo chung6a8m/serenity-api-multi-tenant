@@ -1,0 +1,76 @@
+{
+  "checkedAt": "2026-12-06T23:40:46.9778818+07:00",
+  "main": "6accc7489b0d6ed0cfe2b1b1b9cc1e79e4ee86fc",
+  "originMain": "6accc7489b0d6ed0cfe2b1b1b9cc1e79e4ee86fc",
+  "checkedOut": "6accc7489b0d6ed0cfe2b1b1b9cc1e79e4ee86fc",
+  "sourceDiffFromStep02": [
+    "docs/evidence/target-staging-step02/closeout.md",
+    "docs/multitenancy/production-readiness.md"
+  ],
+  "stage02ManifestSha256": "1476572A76E9EDD9B6716CE2B6C2413907FFC07D5ACB473F3ED099F30593A859",
+  "stage02PublishVerified": 140,
+  "localReceiverSha256": "7ADF74D3CCB5F45BF6D8E3EFC56255E9D8DE6396767781507F9E70442CFDD10C",
+  "localOperationsSha256": "37C4F61DF2947736A0136134AFB4BEF4D8C328BB08A6D40FD76FE0ED7A1E1CAC",
+  "historicalLocalEvents": 10,
+  "historicalLocalRules": [
+    {
+      "rule": "audit",
+      "count": 2,
+      "states": [
+        "firing",
+        "resolved"
+      ],
+      "receivers": [
+        "laptop-operator-sink"
+      ]
+    },
+    {
+      "rule": "auth-revocation",
+      "count": 2,
+      "states": [
+        "firing",
+        "resolved"
+      ],
+      "receivers": [
+        "laptop-operator-sink"
+      ]
+    },
+    {
+      "rule": "backup",
+      "count": 2,
+      "states": [
+        "firing",
+        "resolved"
+      ],
+      "receivers": [
+        "laptop-operator-sink"
+      ]
+    },
+    {
+      "rule": "provisioning",
+      "count": 2,
+      "states": [
+        "firing",
+        "resolved"
+      ],
+      "receivers": [
+        "laptop-operator-sink"
+      ]
+    },
+    {
+      "rule": "routing-sql",
+      "count": 2,
+      "states": [
+        "firing",
+        "resolved"
+      ],
+      "receivers": [
+        "laptop-operator-sink"
+      ]
+    }
+  ],
+  "candidateEnvironmentVariableNames": [],
+  "githubEnvironments": [],
+  "githubRepositoryVariableNames": [],
+  "githubRepositorySecretNames": []
+}

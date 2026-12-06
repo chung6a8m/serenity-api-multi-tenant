@@ -20,7 +20,7 @@ Chưa kích hoạt sự cố hoặc gửi cảnh báo qua kênh thật. Chưa c�
 
 ## Receipt tiền kiểm
 
-Receipt đã lọc nằm dưới `artifacts/production-readiness/target-staging-step03-6accc74/preflight.json` trên laptop, SHA-256 `148DED0FC8436E97F5BF8B4E22F5A883A63CE395E784530BB44FE9D985B9C764`. Chỉ ghi metadata, hash, nhóm và trạng thái sự kiện. Không đọc giá trị secret.
+Receipt đã lọc nằm dưới `artifacts/production-readiness/target-staging-step03-6accc74/preflight.json` trên laptop, SHA-256 `148DED0FC8436E97F5BF8B4E22F5A883A63CE395E784530BB44FE9D985B9C764`. Bản [receipt tiền kiểm](preflight.json) dùng UTF-8/LF, SHA-256 `ECFF85B5BAC889EA10E094CC6E988672573830CD0B052C0D6CAABD1C908E6C86`. Chỉ ghi metadata, hash, nhóm và trạng thái sự kiện. Không đọc giá trị secret.
 
 ```powershell
 git rev-parse main origin/main HEAD
