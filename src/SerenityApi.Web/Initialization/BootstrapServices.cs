@@ -27,8 +27,7 @@ internal static class BootstrapServices
             foreach (var part in manager.ApplicationParts.OfType<Microsoft.AspNetCore.Mvc.ApplicationParts.AssemblyPart>()
                 .Where(part => part.Assembly != app).ToArray())
                 manager.ApplicationParts.Remove(part);
-            if (!tenantMode.Enabled)
-                manager.FeatureProviders.Add(new LegacyControllerFilter());
+            manager.FeatureProviders.Add(new TenantControllerFilter(tenantMode.Enabled));
         });
         services.AddApplicationPartsTypeSource(tryPartRecovery: false);
         services.AddServiceEndpointConventions();
@@ -95,10 +94,18 @@ internal static class BootstrapServices
         services.AddServiceHandlers();
     }
 
-    private sealed class LegacyControllerFilter : IApplicationFeatureProvider<ControllerFeature>
+    private sealed class TenantControllerFilter(bool tenantMode) : IApplicationFeatureProvider<ControllerFeature>
     {
-        public void PopulateFeature(IEnumerable<ApplicationPart> parts, ControllerFeature feature) =>
-            feature.Controllers.Remove(typeof(TenantAdministrationController).GetTypeInfo());
+        public void PopulateFeature(IEnumerable<ApplicationPart> parts, ControllerFeature feature)
+        {
+            if (tenantMode)
+                feature.Controllers.Remove(typeof(WarehouseEndpoint).GetTypeInfo());
+            else
+            {
+                feature.Controllers.Remove(typeof(TenantWarehouseEndpoint).GetTypeInfo());
+                feature.Controllers.Remove(typeof(TenantAdministrationController).GetTypeInfo());
+            }
+        }
     }
 
     // Serenity instantiates implicit behaviors before checking their row metadata.

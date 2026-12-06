@@ -57,6 +57,9 @@ public sealed class MeController(ISqlConnections connections, IPermissionService
             }
 
             List<string> available = ["GetMe", "ListSessions", "RevokeAllSessions", "RevokeSession"];
+            var visible = TenantPermissions.VisibleTo(User, snapshot.Data);
+            if (visible.Contains(Warehouse.WarehousePermissionKeys.Read, StringComparer.Ordinal))
+                available.AddRange(["WarehouseList", "WarehouseRetrieve", "WarehouseLookup"]);
             if (snapshot.Data.Contains(TenantPermissions.Manage, StringComparer.Ordinal) &&
                 User.HasScope(ProofAuthentication.AdministrationReadScope))
             {
@@ -68,7 +71,7 @@ public sealed class MeController(ISqlConnections connections, IPermissionService
                         "ChangeTenantRolePermission", "ChangeTenantMemberPermission"]);
             }
             return new JsonResult(new TenantMeResponse(subject!, user.DisplayName, tenant.TenantId,
-                tenant.OrganizationId, TenantPermissions.VisibleTo(User, snapshot.Data), available.ToArray()), JSON.Defaults.Strict);
+                tenant.OrganizationId, visible, available.ToArray()), JSON.Defaults.Strict);
         }
 
         var (visiblePermissions, operations) = ApiOperationCapabilities.ForCaller(User, permissions);

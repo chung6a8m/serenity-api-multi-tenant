@@ -41,7 +41,7 @@ public sealed partial class TenantAclTests
         using var denied = await SendAsync(adminApi, token, $"{Prefix}/Members", HttpMethod.Get);
         Assert.Equal(HttpStatusCode.Forbidden, denied.StatusCode); // Serene's default global super-admin has no tenant ACL bypass.
         using var warehouse = await SendAsync(adminApi, token, "/api/v1/Warehouse/List", HttpMethod.Post, new { });
-        Assert.Equal(HttpStatusCode.NotFound, warehouse.StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, warehouse.StatusCode);
 
         GrantDirect(control, a.TenantId, admin.Id, "TenantAdministration:Manage");
         GrantDirect(control, a.TenantId, admin.Id, "Warehouse:Read");
@@ -92,15 +92,15 @@ public sealed partial class TenantAclTests
         Assert.Equal(new[] { 1, 2 }, await pair.ReadMarkersAsync());
     }
 
-    private static void AddMembership(SqlConnection sql, Guid tenantId, int userId) =>
+    internal static void AddMembership(SqlConnection sql, Guid tenantId, int userId) =>
         SqlMapper.Execute(sql, "INSERT platform.TenantMemberships (TenantId, UserId) VALUES (@tenantId, @userId)",
             new { tenantId, userId });
 
-    private static void AllowClient(SqlConnection sql, Guid tenantId) =>
+    internal static void AllowClient(SqlConnection sql, Guid tenantId) =>
         SqlMapper.Execute(sql, "INSERT platform.TenantClients (TenantId, ClientId) VALUES (@tenantId, 'sapi-proof')",
             new { tenantId });
 
-    private static void GrantDirect(SqlConnection sql, Guid tenantId, int userId, string key) =>
+    internal static void GrantDirect(SqlConnection sql, Guid tenantId, int userId, string key) =>
         SqlMapper.Execute(sql, """
             INSERT platform.TenantUserPermissions (TenantId, UserId, PermissionKey, Granted) VALUES (@tenantId, @userId, @key, 1)
             """, new { tenantId, userId, key });
@@ -112,9 +112,10 @@ public sealed partial class TenantAclTests
     private static long ReadRevision(SqlConnection sql, Guid tenantId) =>
         SqlMapper.Query<long>(sql, "SELECT Revision FROM platform.TenantAclVersions WHERE TenantId = @tenantId", new { tenantId }).Single();
 
-    private static async Task<string> AccessAsync(HttpClient client, FixtureUser user, Guid tenant)
+    internal static async Task<string> AccessAsync(HttpClient client, FixtureUser user, Guid tenant,
+        string scope = "warehouse.read administration.read administration.write")
     {
-        var request = AuthorizationRequest.Create(scope: "warehouse.read administration.read administration.write");
+        var request = AuthorizationRequest.Create(scope: scope);
         request = request with { Path = QueryHelpers.AddQueryString(request.Path, "tenant", tenant.ToString("D")) };
         var code = await GrantCode(client, user, request);
         using var exchange = await ExchangeCode(client, code, request.Verifier);
@@ -122,7 +123,7 @@ public sealed partial class TenantAclTests
         return response.RootElement.GetProperty("access_token").GetString()!;
     }
 
-    private static async Task<HttpResponseMessage> SendAsync(HttpClient client, string token, string path,
+    internal static async Task<HttpResponseMessage> SendAsync(HttpClient client, string token, string path,
         HttpMethod method, object? json = null, Guid? otherTenant = null)
     {
         using var request = new HttpRequestMessage(method, path);
@@ -134,7 +135,7 @@ public sealed partial class TenantAclTests
         return await client.SendAsync(request, Cancellation);
     }
 
-    private static async Task<JsonDocument> ReadAsync(HttpResponseMessage response)
+    internal static async Task<JsonDocument> ReadAsync(HttpResponseMessage response)
     {
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         return JsonDocument.Parse(await response.Content.ReadAsStringAsync(Cancellation));
