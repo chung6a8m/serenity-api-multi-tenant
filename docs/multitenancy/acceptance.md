@@ -38,6 +38,20 @@ Tất cả case dưới đây là **NOT_VERIFIED** tại MT-00. `PASS` chỉ đ�
 | MT-OPS-03 | Decommission có approval/audit, không tự xóa database |
 | MT-OPS-04 | Full CI final HEAD: regression baseline + two-tenant SQL + native/web proof, artifacts đối soát |
 
+## Trạng thái acceptance sau MT-01A (2026-12-06)
+
+MT-01A chỉ kiểm chứng **schema Control Plane trên SQL Server thật** tại PR HEAD `4f5925b9`, merge `fffab2f8`. [Hồ sơ closeout](../evidence/MT-01A/closeout.md).
+
+| ID | Trạng thái MT-01A | Ranh giới chứng minh |
+| --- | --- | --- |
+| MT-CP-01 | **SCHEMA_CI_VERIFIED / OVERALL_PARTIAL** | Đã test hai Organization, nhiều Tenant, FK, unique keys và ràng buộc dữ liệu trên SQL thật; chưa có operator API/managed provisioning |
+| MT-CP-02 | **NOT_VERIFIED** | Unique constraints đã test, nhưng idempotency key, create retry và DB provisioning state machine chưa triển khai (MT-01B/03B) |
+| MT-CP-03 | **NOT_VERIFIED** | Đã test giá trị trạng thái hợp lệ và ACTIVE phải có ConnectionKey; chưa có đường xác thực/deny theo lifecycle (MT-02) |
+| MT-CP-04 | **NOT_VERIFIED** | ConnectionKey là opaque config key, không phải connection string; chưa có client-facing registry API hoặc thử nghiệm chống rò secrets |
+| MT-AUTH/DB/ACL/DATA/SDK/OPS | **NOT_VERIFIED** | Không suy diễn bảo mật multi-tenant từ schema tests hay baseline một tenant |
+
+PR CI run [#47623348943](https://github.com/chung6a8m/serenity-api-multi-tenant/actions/runs/47623348943) SUCCESS, SQL **310 PASS / 1 explicit skip / 0 FAIL** (311 total), TypeScript 30/30, .NET 35/35. Post-merge main run [#47624847217](https://github.com/chung6a8m/serenity-api-multi-tenant/actions/runs/47624847217): **PENDING** tại `fffab2f8`. Không chuyển các case chưa có oracle/receipt thành PASS.
+
 ## Evidence tối thiểu
 
 Mỗi test quan trọng cần tenant key A/B, `DB_NAME()` hoặc catalog ID oracle, subject/client, request ID, SQL transaction outcome, chứng cứ quyền/status, status HTTP và source SHA. Không ghi raw bearer/refresh token/password hoặc secret. Test thiếu SQL thực, chưa chạy trên final HEAD hoặc skip không phải PASS.
