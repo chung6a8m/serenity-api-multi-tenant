@@ -14,6 +14,8 @@ Hồ sơ ngày 2026-12-06 đối chiếu bằng chứng chặng 1–5 trên stag
 
 [Kế hoạch staging đích](../superpowers/plans/2026-12-06-target-staging-verification.md) và [biên bản bước 0–1](../evidence/target-staging-step01/closeout.md) ghi kết quả Local Verified trên laptop và các đầu vào còn bị chặn ở staging đích.
 
+[Biên bản bước 4](../evidence/target-staging-step04/closeout.md) ghi kết quả **LOCAL_VERIFIED** trên laptop cho restore Control Plane/catalog A, cutover và rollback trước/sau lần ghi đầu tiên. Staging đích vẫn **BLOCKED** cho đến khi có dữ liệu đại diện đã duyệt, quyền kho backup và mục tiêu RPO/RTO, cùng cửa sổ cutover.
+
 ## Kết quả theo increment
 
 | Increment | Bằng chứng | Phạm vi đã chốt |
