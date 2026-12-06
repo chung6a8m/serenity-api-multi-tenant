@@ -54,21 +54,10 @@ public sealed class AuthorizationController(
         var currentUser = await signInGate.ResolveCookieAsync(cookie.Principal, cancellationToken);
         if (currentUser?.FindFirstValue(ClaimTypes.NameIdentifier) is not { } subject ||
             !AccountRevision.TryRead(currentUser, out var revision) ||
-            !BrowserLogin.TryRead(cookie.Principal, out var login) ||
-            await login.RequiresFreshCredentialsAsync(database, subject, request.ClientId!,
-                clock.GetUtcNow(), cancellationToken))
-        {
-            if (!HttpMethods.IsGet(Request.Method) || request.HasPromptValue(PromptValues.None))
-                return ProtocolError(Errors.LoginRequired);
-
-            return Challenge(new AuthenticationProperties { RedirectUri = AuthorizationUrl() }, CookieScheme);
-        }
-
-        if (request.HasPromptValue(PromptValues.None))
-            return ProtocolError(Errors.ConsentRequired);
+            !BrowserLogin.TryRead(cookie.Principal, out var login))
+            return RequireLogin(request);
 
         TenantTokenBinding? tenant = null;
-        string? tenantConsent = null;
         if (TenantAuthority.Enabled)
         {
             if (!Guid.TryParseExact(request.GetParameter(TenantTokenAuthority.TenantParameter).ToString(), "D", out var tenantId) ||
@@ -76,6 +65,17 @@ public sealed class AuthorizationController(
                 return ProtocolError(Errors.AccessDenied);
 
             tenant = selected;
+        }
+
+        if (await login.RequiresFreshCredentialsAsync(database, subject, request.ClientId!, tenant?.Context.TenantId,
+            clock.GetUtcNow(), cancellationToken))
+            return RequireLogin(request);
+        if (request.HasPromptValue(PromptValues.None))
+            return ProtocolError(Errors.ConsentRequired);
+
+        string? tenantConsent = null;
+        if (tenant is not null)
+        {
             var consentScope = $"{login.Id:D}|{subject}|{request.ClientId}|{tenant.Value}";
             if (HttpMethods.IsGet(Request.Method))
                 tenantConsent = TenantConsentProtector.Protect(consentScope, TimeSpan.FromMinutes(10));
@@ -147,6 +147,11 @@ public sealed class AuthorizationController(
 
     private string AuthorizationUrl() =>
         Request.PathBase.Add(Request.Path).ToUriComponent() + Request.QueryString.ToUriComponent();
+
+    private IActionResult RequireLogin(OpenIddictRequest request) =>
+        !HttpMethods.IsGet(Request.Method) || request.HasPromptValue(PromptValues.None)
+            ? ProtocolError(Errors.LoginRequired)
+            : Challenge(new AuthenticationProperties { RedirectUri = AuthorizationUrl() }, CookieScheme);
 
     private bool MatchesTenantConsent(string? protectedValue, string expected)
     {

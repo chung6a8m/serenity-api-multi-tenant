@@ -25,6 +25,9 @@ migration tại B.
   `MultiTenancy:Databases:<key>`. Cấp chúng qua cấu hình bảo mật của các
   process tương ứng. Runtime cần quyền đọc identity, version và metadata
   Warehouse để xác minh catalog.
+- Login provisioning có thẩm quyền ghi checkpoint và kích hoạt tenant.
+  Giới hạn credential này cho process vận hành tin cậy thực hiện xác minh.
+  Kết nối runtime vẫn kiểm chứng identity và schema bên trong catalog.
 - Mặc định dùng catalog rỗng đã cấp sẵn. `CreateCatalog=true` trong mục
   provisioning của tenant cho phép login DDL tạo catalog đã cấu hình.
   Sau lỗi, đối chiếu registry và checkpoint, sửa mapping hoặc quyền rồi

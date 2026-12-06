@@ -7,12 +7,12 @@
 | **MT-00** | Import **412/412 tệp** byte-identical; provenance, ADR, roadmap và acceptance | Không | **BASELINE_IMPORTED**; thiết kế kiểm chứng qua source |
 | **MT-01A** | Control Plane schema: System/Organizations/Tenants/DB key, state+revision, migrations, uniqueness/FKs, synthetic seed | MT-00 | **CLOSED / MAIN_CI_VERIFIED** · [closeout](../evidence/MT-01A/closeout.md) |
 | **MT-01B** | Registry service/operations: idempotent create, suspend, audit; không expose secret; không mở tenant data API | 01A | **MERGED / PR_CI_VERIFIED / MAIN_CI_PENDING** · [closeout](../evidence/MT-01B/closeout.md) · [Vận hành registry](registry-operations.md) |
-| **MT-02A** | Tenant identity selection + active membership; spike ánh xạ global `UserRow`/Serene roles; fail-closed principal/context | 01B | NOT_STARTED |
-| **MT-02B** | OIDC code/PKCE, token family tenant binding, refresh/revoke/revision, `/me`, managed-client scope | 02A | NOT_STARTED |
-| **MT-03A** | `TenantConnectionResolver`, SQL connection lifetime, no-fallback; split control/tenant migrations | 02A | NOT_STARTED |
-| **MT-03B** | Idempotent provisioning+recovery cho ít nhất hai tenant DB, receipts/checkpoints, deploy safe | 03A, 01B | NOT_STARTED |
-| **MT-04A** | Tenant-aware roles/user roles/permissions và quản trị theo scope; global operator ≠ tenant admin | 02B, 03A | NOT_STARTED |
-| **MT-04B** | Permission cache, Role Lookup/Reference/Tree, grants/revoke/audit; negative tests trên SQL thật | 04A | NOT_STARTED |
+| **MT-02A** | Tenant identity selection + active membership; spike ánh xạ global `UserRow`/Serene roles; fail-closed principal/context | 01B | **LOCAL_VERIFIED** · [receipt](../evidence/MT-02A/closeout.md) |
+| **MT-02B** | OIDC code/PKCE, token family tenant binding, refresh/revoke/revision, `/me`, managed-client scope | 02A | **LOCAL_VERIFIED** · [receipt](../evidence/MT-02B/closeout.md) |
+| **MT-03A** | `TenantConnectionResolver`, SQL connection lifetime, no-fallback; split control/tenant migrations | 02A | **LOCAL_VERIFIED** · [receipt](../evidence/MT-03A/closeout.md) |
+| **MT-03B** | Idempotent provisioning+recovery cho ít nhất hai tenant DB, receipts/checkpoints, deploy safe | 03A, 01B | **LOCAL_VERIFIED** · [receipt](../evidence/MT-03B/closeout.md) |
+| **MT-04A** | Tenant-aware roles/user roles/permissions và quản trị theo scope; global operator ≠ tenant admin | 02B, 03A | **LOCAL_VERIFIED** · [receipt](../evidence/MT-04A/closeout.md) |
+| **MT-04B** | Permission cache, Role Lookup/Reference/Tree, grants/revoke/audit; negative tests trên SQL thật | 04A | **LOCAL_VERIFIED** · [receipt](../evidence/MT-04B/closeout.md) |
 | **MT-05A** | Warehouse List/Retrieve/Lookup: kết nối DB đúng tenant, không lộ record với ID cross-tenant | 03B, 04A | NOT_STARTED |
 | **MT-05B** | Warehouse Create/Update/Delete: transaction, optimistic version, audit, permission và fault recovery | 05A | NOT_STARTED |
 | **MT-06** | OpenAPI + SDK .NET/TS + web/native probes: tenant-bound profile, switch/relogin, cache clearing, no credentials leaking | 02B, 04B, 05B | NOT_STARTED |
@@ -43,7 +43,7 @@
 2. Không chạy migration đa tenant trên database có dữ liệu thật trước khi có inventory, backup, rehearsal restore và cutover/rollback.
 3. Không thêm ngoại lệ allow-all, bypass permissions, `TenantId=0`, fallback default database hoặc automatic retry mutation khi mất ACK.
 4. Khi MT-02 nghiên cứu identity, nếu lựa chọn khác hẳn Serene/registry đã định, mở ADR và giữ scope PR hẹp; tránh viết lại Identity/OpenIddict không cần thiết.
-5. **Việc code tiếp theo:** MT-02A — tenant identity selection, active membership và fail-closed principal/context. Base từ main sau MT-01B, triển khai PR độc lập và giữ tất cả tenant auth, DB routing, provisioning ở trạng thái NOT_VERIFIED cho đến khi có oracle riêng.
+5. **Việc code tiếp theo:** MT-05A — gắn Warehouse List/Retrieve/Lookup vào kết nối tenant và kiểm chứng HTTP A/B theo ID trùng. Chủ dự án chấp nhận evidence local trên laptop cho MT-02A đến MT-04B. Các trạng thái trên bám theo receipt của từng increment.
 
 
 ### Closeout MT-01B — evidence boundary (2026-12-06)

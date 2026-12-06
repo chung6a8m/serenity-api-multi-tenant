@@ -61,8 +61,11 @@ public sealed class MeController(ISqlConnections connections, IPermissionService
                 User.HasScope(ProofAuthentication.AdministrationReadScope))
             {
                 available.AddRange(["ListTenantMembers", "RetrieveTenantMember", "ListTenantRoles", "RetrieveTenantRole", "ListTenantMemberRoles"]);
+                available.AddRange(["LookupTenantRoles", "GetTenantRoleReference", "GetTenantPermissionTree",
+                    "ListTenantRolePermissions", "ListTenantMemberPermissions"]);
                 if (User.HasScope(ProofAuthentication.AdministrationWriteScope))
-                    available.AddRange(["CreateTenantRole", "UpdateTenantRole", "DeleteTenantRole", "AssignTenantMemberRoles"]);
+                    available.AddRange(["CreateTenantRole", "UpdateTenantRole", "DeleteTenantRole", "AssignTenantMemberRoles",
+                        "ChangeTenantRolePermission", "ChangeTenantMemberPermission"]);
             }
             return new JsonResult(new TenantMeResponse(subject!, user.DisplayName, tenant.TenantId,
                 tenant.OrganizationId, TenantPermissions.VisibleTo(User, snapshot.Data), available.ToArray()), JSON.Defaults.Strict);

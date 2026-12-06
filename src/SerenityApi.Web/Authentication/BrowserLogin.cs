@@ -38,14 +38,14 @@ internal readonly record struct BrowserLogin(Guid Id, DateTimeOffset AbsoluteExp
     }
 
     internal Task<bool> RequiresFreshCredentialsAsync(AuthDbContext database, string subject,
-        string clientId, DateTimeOffset now, CancellationToken cancellationToken)
+        string clientId, Guid? tenantId, DateTimeOffset now, CancellationToken cancellationToken)
     {
         if (AbsoluteExpiresAt <= now)
             return Task.FromResult(true);
 
         var loginId = Id;
         return database.TokenFamilies.AnyAsync(family => family.BrowserLoginId == loginId &&
-            family.Subject == subject && family.ClientId == clientId &&
+            family.Subject == subject && family.ClientId == clientId && family.TenantId == tenantId &&
             (family.RevokedAt != null || family.IdleExpiresAt <= now || family.AbsoluteExpiresAt <= now), cancellationToken);
     }
 }

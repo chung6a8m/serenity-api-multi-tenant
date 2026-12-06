@@ -148,10 +148,13 @@ public class ApiFixture : IAsyncLifetime
 public class AuthenticationFixture : ApiFixture
 {
     protected override bool EnableAuthentication => true;
+    protected virtual bool SeedLegacyWarehouse => true;
 
     public override async ValueTask InitializeAsync()
     {
         await base.InitializeAsync();
+        if (!SeedLegacyWarehouse)
+            return;
         await using var connection = new SqlConnection(ConnectionString);
         await connection.OpenAsync();
         using var seed = connection.CreateCommand();

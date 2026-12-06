@@ -125,7 +125,7 @@ internal sealed class TokenFamilyLifecycle(AuthDbContext database, TimeProvider 
 
             if (storedDeadline < login.AbsoluteExpiresAt)
                 login = login with { AbsoluteExpiresAt = storedDeadline };
-            if (await login.RequiresFreshCredentialsAsync(database, subject, clientId, clock.GetUtcNow(),
+            if (await login.RequiresFreshCredentialsAsync(database, subject, clientId, binding?.Context.TenantId, clock.GetUtcNow(),
                 context.CancellationToken))
             {
                 context.Reject(Errors.InvalidGrant);

@@ -83,7 +83,8 @@ public sealed partial class TenantAdministrationController : Controller
         try
         {
             var result = await SecurityAuthorityUnavailableException.ReadAsync(() =>
-                store.ExecuteAsync(User, tenant, administration: true, revision, operation, cancellationToken));
+                store.ExecuteAsync(User, tenant, administration: true, revision, operation, cancellationToken,
+                    HttpContext.TraceIdentifier));
             return new JsonResult(result, JSON.Defaults.Strict);
         }
         catch (TenantAclException exception) when (exception.Status == StatusCodes.Status401Unauthorized)

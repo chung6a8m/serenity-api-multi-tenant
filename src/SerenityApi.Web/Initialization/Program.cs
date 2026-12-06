@@ -58,7 +58,7 @@ public partial class Program
         var ingress = IngressForwarding.Read(builder.Configuration, managedEnabled);
         var administrationEnabled = !tenantMode && managedClients?.Values.Any(client => client.Enabled &&
             client.AllowedScopes.Any(ProofAuthentication.IsAdministrationScope)) == true;
-        var administrationWritesEnabled = !tenantMode && managedClients?.Values.Any(client => client.Enabled &&
+        var administrationWritesConfigured = managedClients?.Values.Any(client => client.Enabled &&
             client.AllowedScopes.Contains(ProofAuthentication.AdministrationReadScope) &&
             client.AllowedScopes.Contains(ProofAuthentication.AdministrationWriteScope)) == true;
         if ((reconcile || bootstrap) && !managedEnabled)
@@ -196,8 +196,8 @@ public partial class Program
         {
             app.MapGet("/health/ready", async (HttpContext context, OperationsHealth health) =>
             {
-                var ready = await health.DatabaseReadyAsync(proofEnabled || administrationEnabled,
-                    proofEnabled || administrationWritesEnabled, context.RequestAborted);
+                var ready = await health.DatabaseReadyAsync(!tenantMode && (proofEnabled || administrationEnabled),
+                    proofEnabled || administrationWritesConfigured, context.RequestAborted);
                 if (ready && managedKeys is not null)
                     ready = health.KeysReady(managedKeys, app.Services);
                 if (ready && managedEnabled)

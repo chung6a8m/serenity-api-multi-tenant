@@ -36,16 +36,16 @@ internal static class TenantPermissions
 
 internal sealed record TenantAclResult<T>(long Revision, T Data);
 
-internal sealed class TenantAclStore(AuthDbContext database, TenantTokenAuthority authority)
+internal sealed class TenantAclStore(AuthDbContext database, TenantTokenAuthority authority, TenantPermissionCache cache,
+    IServiceProvider services, TimeProvider clock)
 {
     internal async Task<TenantAclResult<T>> ExecuteAsync<T>(ClaimsPrincipal user, TenantContext tenant,
-        bool administration, long? expectedRevision, Func<TenantAclSession, Task<T>> action, CancellationToken cancellation)
+        bool administration, long? expectedRevision, Func<TenantAclSession, Task<T>> action, CancellationToken cancellation,
+        string? correlationId = null)
     {
         await using var transaction = await database.Database.BeginTransactionAsync(cancellation);
-        // Hold authority and epoch locks until the read or mutation commits.
-        if ((await authority.ValidateAsync(user, user.GetClaim(Claims.ClientId), cancellation))?.Context != tenant)
-            throw new TenantAclException(StatusCodes.Status401Unauthorized);
-
+        var clientId = user.GetClaim(Claims.ClientId);
+        // Wait for the epoch before locking credentials so an already committed revocation wins.
         var epochs = expectedRevision.HasValue
             ? database.Database.SqlQuery<long>($"""
                 SELECT Revision AS [Value] FROM platform.TenantAclVersions WITH (UPDLOCK, HOLDLOCK)
@@ -56,19 +56,51 @@ internal sealed class TenantAclStore(AuthDbContext database, TenantTokenAuthorit
                 WHERE TenantId = {tenant.TenantId}
                 """);
         var revision = await epochs.SingleAsync(cancellation);
-        var permissions = await ReadPermissionsAsync(tenant, cancellation);
+        var sessionDeadline = await LockAuthorizationAsync(user, clientId, tenant, cancellation);
+        var permissions = await cache.ReadAsync(tenant, revision, () => ReadPermissionsAsync(tenant, cancellation));
         if (administration && !permissions.Contains(TenantPermissions.Manage, StringComparer.Ordinal))
             throw new TenantAclException(StatusCodes.Status403Forbidden);
         if (expectedRevision.HasValue && expectedRevision.Value != revision)
             throw new TenantAclException(StatusCodes.Status409Conflict);
 
-        var session = new TenantAclSession(database, tenant, permissions, cancellation);
+        var session = new TenantAclSession(database, tenant, permissions, revision, clientId!,
+            correlationId ?? "", cancellation);
         var data = await action(session);
         if (expectedRevision.HasValue)
             revision = await epochs.SingleAsync(cancellation);
+        if (sessionDeadline <= clock.GetUtcNow())
+            throw InvalidBearer();
         await transaction.CommitAsync(expectedRevision.HasValue ? CancellationToken.None : cancellation);
         return new(revision, data);
     }
+
+    private async Task<DateTimeOffset> LockAuthorizationAsync(ClaimsPrincipal user, string? clientId, TenantContext tenant,
+        CancellationToken cancellation)
+    {
+        if (user.GetExpirationDate() is not { } tokenExpiry ||
+            !Guid.TryParseExact(user.GetClaim(TokenFamily.IdClaim), "D", out var familyId))
+            throw InvalidBearer();
+        if (services.GetService<ManagedClientRegistry>() is { } registry &&
+            (await registry.LockCurrentAsync(clientId, cancellation) is not { } current ||
+                !ManagedClientGuard.TryReadGeneration(user, out var generation) || generation != current.Generation ||
+                !ManagedClientGuard.ScopesAllowed(current, user.GetScopes())))
+            throw InvalidBearer();
+        if ((await authority.ValidateAsync(user, clientId, cancellation))?.Context != tenant)
+            throw InvalidBearer();
+
+        var locked = database.TokenFamilies.FromSqlInterpolated($"""
+            SELECT * FROM auth.TokenFamilies WITH (HOLDLOCK) WHERE Id = {familyId}
+            """);
+        var familyExpiry = await TokenFamily.BoundTo(locked, user, clientId)
+            .Where(row => row.RevokedAt == null)
+            .Select(row => (DateTimeOffset?)(row.IdleExpiresAt < row.AbsoluteExpiresAt ? row.IdleExpiresAt : row.AbsoluteExpiresAt))
+            .SingleOrDefaultAsync(cancellation);
+        if (familyExpiry is null || familyExpiry <= clock.GetUtcNow() || tokenExpiry <= clock.GetUtcNow())
+            throw InvalidBearer();
+        return familyExpiry.Value < tokenExpiry ? familyExpiry.Value : tokenExpiry;
+    }
+
+    private static TenantAclException InvalidBearer() => new(StatusCodes.Status401Unauthorized);
 
     private Task<string[]> ReadPermissionsAsync(TenantContext tenant, CancellationToken cancellation) =>
         database.Database.SqlQuery<string>($"""
@@ -89,10 +121,16 @@ internal sealed record TenantMember(int UserId, string Username, string DisplayN
 internal sealed record TenantRole(int RoleId, string Name);
 
 internal sealed partial class TenantAclSession(AuthDbContext database, TenantContext tenant, string[] permissions,
-    CancellationToken cancellation)
+    long revision, string clientId, string correlationId, CancellationToken cancellation)
 {
     internal string[] Permissions => permissions;
     private Guid TenantId => tenant.TenantId;
+    private int ActorUserId => tenant.UserId;
+    private string ClientId => clientId;
+    private string CorrelationId => correlationId;
+    private long InitialRevision => revision;
+    private string ReferenceRevision => FormattableString.Invariant($"{TenantId:N}:{revision}");
+    private CancellationToken Cancellation => cancellation;
     private IQueryable<T> Query<T>(FormattableString sql) => database.Database.SqlQuery<T>(sql);
     private async Task<int> WriteAsync(FormattableString sql)
     {
@@ -130,17 +168,23 @@ internal sealed partial class TenantAclSession(AuthDbContext database, TenantCon
     internal async Task<TenantRole> CreateRoleAsync(string name)
     {
         await WriteAsync($"INSERT platform.TenantRoles (TenantId, Name) VALUES ({TenantId}, {name})");
-        return await Query<TenantRole>($"""
+        var role = await Query<TenantRole>($"""
             SELECT RoleId, Name FROM platform.TenantRoles WHERE TenantId = {TenantId} AND Name = {name}
             """).SingleAsync(cancellation);
+        await AuditAsync("CreateRole", null, role.RoleId, null, role);
+        return role;
     }
 
     internal async Task<TenantRole> UpdateRoleAsync(int roleId, string name)
     {
-        await RoleAsync(roleId);
+        var prior = await RoleAsync(roleId);
         await RequireDelegableRolesAsync([roleId]);
+        if (string.Equals(prior.Name, name, StringComparison.Ordinal))
+            return prior;
         await WriteAsync($"UPDATE platform.TenantRoles SET Name = {name} WHERE TenantId = {TenantId} AND RoleId = {roleId}");
-        return new(roleId, name);
+        var role = new TenantRole(roleId, name);
+        await AuditAsync("UpdateRole", null, roleId, prior, role);
+        return role;
     }
 
     internal async Task<TenantRole> DeleteRoleAsync(int roleId)
@@ -148,6 +192,7 @@ internal sealed partial class TenantAclSession(AuthDbContext database, TenantCon
         var role = await RoleAsync(roleId);
         await RequireDelegableRolesAsync([roleId]);
         await WriteAsync($"DELETE platform.TenantRoles WHERE TenantId = {TenantId} AND RoleId = {roleId}");
+        await AuditAsync("DeleteRole", null, roleId, role, null);
         return role;
     }
 
@@ -169,12 +214,15 @@ internal sealed partial class TenantAclSession(AuthDbContext database, TenantCon
             """).CountAsync(cancellation) != roleIds.Length)
             throw Missing();
         await RequireDelegableRolesAsync(current.Concat(roleIds));
+        if (current.SequenceEqual(roleIds))
+            return current;
 
         await WriteAsync($"""
             DELETE FROM platform.TenantUserRoles WHERE TenantId = {TenantId} AND UserId = {userId};
             INSERT platform.TenantUserRoles (TenantId, UserId, RoleId)
                 SELECT {TenantId}, {userId}, CONVERT(int, [value]) FROM OPENJSON({requested});
             """);
+        await AuditAsync("AssignRoles", userId, null, current, roleIds);
         return roleIds;
     }
 

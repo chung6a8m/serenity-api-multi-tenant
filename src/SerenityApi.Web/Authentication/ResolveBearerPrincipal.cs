@@ -64,6 +64,7 @@ internal sealed class ResolveBearerPrincipal(IApiPrincipalAdapter adapter, Accou
         AccountRevision.Attach(identity, revision);
         identity.SetClaim(TokenFamily.IdClaim, validated.GetClaim(TokenFamily.IdClaim));
         identity.SetClaim(Claims.ClientId, clientId);
+        resolved.SetAuthorizationId(validated.GetAuthorizationId());
         if (registration is not null)
             ManagedClientGuard.Bind(identity, registration);
         if (binding is not null && http is not null)
