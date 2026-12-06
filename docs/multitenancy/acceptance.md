@@ -63,6 +63,21 @@ PR CI run [#47623348943](https://github.com/chung6a8m/serenity-api-multi-tenant/
 
 Xem [lệnh vận hành](registry-operations.md). Các oracle trên chỉ áp dụng cho Control Plane.
 
+## Trạng thái acceptance sau MT-01B (2026-12-06)
+
+**Implementation HEAD:** `3ef42dcc061091b33eb570491b9883255b19ae74`; **main merge:** `abe3a063b0e5a6e1c6a20d7091ba011e953b3108`. PR [#3](https://github.com/chung6a8m/serenity-api-multi-tenant/pull/3) đã MERGED; [PR CI #47628786129](https://github.com/chung6a8m/serenity-api-multi-tenant/actions/runs/47628786129) **SUCCESS / PR_CI_VERIFIED** trên final HEAD (SQL 318 pass / 1 explicit skip / 0 fail). [Post-merge main CI #47629716783](https://github.com/chung6a8m/serenity-api-multi-tenant/actions/runs/47629716783) **PENDING** tại thời điểm lập hồ sơ; chưa công bố MAIN_CI_VERIFIED. [Hồ sơ closeout](../evidence/MT-01B/closeout.md).
+
+| ID | Kết quả riêng của MT-01B | Trạng thái acceptance tổng thể |
+| --- | --- | --- |
+| **MT-CP-01** | **CONTROL_PLANE_PR_CI_VERIFIED**: registry create trong hai Organization, trùng code được phép giữa hai Org, tenant `PENDING` với revision 1; database mapping chưa được cấp | **OVERALL_PARTIAL**: provisioning đầy đủ và Organization lifecycle qua API chưa có |
+| **MT-CP-02** | **REGISTRY_IDEMPOTENCY_PR_CI_VERIFIED**: concurrent create/replay với cùng key cho một tenant + receipt, hash mismatch và reuse khác operation bị từ chối, rollback transaction khi audit fail | **OVERALL_PARTIAL**: DB provisioning/mapping, replay provisioning và recovery thuộc MT-03B; không tính PASS cho toàn CP-02 |
+| **MT-CP-03** | **CONTROL_PLANE_LIFECYCLE_PR_CI_VERIFIED**: suspend `ACTIVE → SUSPENDED` và revision +1; replay không tăng lần nữa, invalid state/org bị từ chối | **END_TO_END_NOT_VERIFIED**: auth/token/HTTP/worker deny trên lifecycle chưa triển khai (MT-02/03) |
+| **MT-CP-04** | **OPERATOR_SQL_BOUNDARY_PR_CI_VERIFIED**: user không có role không chạy procedure, operator chỉ có execute không thể đọc/sửa mapping; CLI JSON receipt không chứa connection secret; endpoint registry API vắng mặt | **CLIENT_SURFACE_NOT_VERIFIED**: không suy diễn cho client API/SDK tương lai |
+| **MT-OPS-01** | **CONTROL_PLANE_PARTIAL**: suspend cập nhật revision và ghi audit đúng một lần; hai tenant catalog synthetic vẫn nguyên vẹn | **NOT_VERIFIED**: chưa thử/triển khai deny API/worker ngay sau suspend |
+| **MT-AUTH-01..08, MT-DB-01..06, MT-ACL-01..05, MT-DATA-01..04, MT-SDK-01..02, MT-OPS-02..04** | **NOT_VERIFIED** đối với multi-tenant | Không được kế thừa PASS từ test baseline một tenant, synthetic DB hay Control Plane-only checks |
+
+**Giới hạn evidence:** CI test là SQL Server thật của Control Plane, có hai catalog tenant synthetic để chứng minh **không bị thay đổi**; không có tenant DB routing, token-bound auth hoặc Warehouse A/B API proof. PR có artifacts `sapi-bootstrap` và `sapi-host`, nhưng raw XML/archive bên trong **chưa kiểm tra độc lập** trong closeout. Một case `RefreshLifecycleTests.RestoredSnapshotRequiresOfflineInvalidationBeforeReopeningTraffic` được explicit skip, không tính PASS.
+
 ## Evidence tối thiểu
 
 Mỗi test quan trọng cần tenant key A/B, `DB_NAME()` hoặc catalog ID oracle, subject/client, request ID, SQL transaction outcome, chứng cứ quyền/status, status HTTP và source SHA. Không ghi raw bearer/refresh token/password hoặc secret. Test thiếu SQL thực, chưa chạy trên final HEAD hoặc skip không phải PASS.

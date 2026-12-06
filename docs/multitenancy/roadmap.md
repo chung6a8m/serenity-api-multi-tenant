@@ -6,7 +6,7 @@
 | --- | --- | --- | --- |
 | **MT-00** | Import **412/412 tệp** byte-identical; provenance, ADR, roadmap và acceptance | Không | **BASELINE_IMPORTED**; thiết kế kiểm chứng qua source |
 | **MT-01A** | Control Plane schema: System/Organizations/Tenants/DB key, state+revision, migrations, uniqueness/FKs, synthetic seed | MT-00 | **CLOSED / MAIN_CI_VERIFIED** · [closeout](../evidence/MT-01A/closeout.md) |
-| **MT-01B** | Registry service/operations: idempotent create, suspend, audit; không expose secret; không mở tenant data API | 01A | **IMPLEMENTED / PR REVIEW PENDING** · [Vận hành registry](registry-operations.md) |
+| **MT-01B** | Registry service/operations: idempotent create, suspend, audit; không expose secret; không mở tenant data API | 01A | **MERGED / PR_CI_VERIFIED / MAIN_CI_PENDING** · [closeout](../evidence/MT-01B/closeout.md) · [Vận hành registry](registry-operations.md) |
 | **MT-02A** | Tenant identity selection + active membership; spike ánh xạ global `UserRow`/Serene roles; fail-closed principal/context | 01B | NOT_STARTED |
 | **MT-02B** | OIDC code/PKCE, token family tenant binding, refresh/revoke/revision, `/me`, managed-client scope | 02A | NOT_STARTED |
 | **MT-03A** | `TenantConnectionResolver`, SQL connection lifetime, no-fallback; split control/tenant migrations | 02A | NOT_STARTED |
@@ -43,4 +43,9 @@
 2. Không chạy migration đa tenant trên database có dữ liệu thật trước khi có inventory, backup, rehearsal restore và cutover/rollback.
 3. Không thêm ngoại lệ allow-all, bypass permissions, `TenantId=0`, fallback default database hoặc automatic retry mutation khi mất ACK.
 4. Khi MT-02 nghiên cứu identity, nếu lựa chọn khác hẳn Serene/registry đã định, mở ADR và giữ scope PR hẹp; tránh viết lại Identity/OpenIddict không cần thiết.
-5. **Việc code tiếp theo sau khi MT-01B được tích hợp:** MT-02A — tenant identity selection, active membership và fail-closed principal/context.
+5. **Việc code tiếp theo:** MT-02A — tenant identity selection, active membership và fail-closed principal/context. Base từ main sau MT-01B, triển khai PR độc lập và giữ tất cả tenant auth, DB routing, provisioning ở trạng thái NOT_VERIFIED cho đến khi có oracle riêng.
+
+
+### Closeout MT-01B — evidence boundary (2026-12-06)
+
+PR [#3](https://github.com/chung6a8m/serenity-api-multi-tenant/pull/3) merged at `abe3a063` (implementation HEAD `3ef42dcc`). [Final-PR-HEAD CI #47628786129](https://github.com/chung6a8m/serenity-api-multi-tenant/actions/runs/47628786129) succeeded: SQL **318 pass / 1 explicit skip / 0 fail**; finding P2 on invalid registry labels fixed and review thread resolved. [Main push CI #47629716783](https://github.com/chung6a8m/serenity-api-multi-tenant/actions/runs/47629716783) is **PENDING** as of this closeout snapshot; do not infer MAIN_CI_VERIFIED from PR CI. MT-01B proves registry create/suspend/audit on Control Plane only. The stage-01 end-to-end gate requiring token/API deny or tenant-DB nonconnection when inactive remains **NOT_VERIFIED** (MT-02/03). See [closeout](../evidence/MT-01B/closeout.md) and [acceptance matrix](acceptance.md).
