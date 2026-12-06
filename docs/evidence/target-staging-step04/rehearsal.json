@@ -1,0 +1,190 @@
+{
+  "provenance": "LOCAL_VERIFIED",
+  "targetStaging": "BLOCKED",
+  "production": "NO-GO",
+  "productionTrafficOpened": false,
+  "sourceCommit": "d1aa515febafc9a4300cada2a215b28616a37282",
+  "evidenceTimezone": "Asia/Bangkok",
+  "publish": {
+    "manifestSha256": "AC71C26AD1533EE01552930CE0DBBEDBEB6B688E55232E98D1BBC92FD4DE5228",
+    "hostDllSha256": "56736D7400BB8569117C8431424F3417AB6523D63FAADF263C03A267DD59E59E"
+  },
+  "controlPlaneRestore": {
+    "sourceLogSha256": "1928E7A3A1FEBC3CCE643AF38700F16C1CE68628BF1285CD6E8F77D72B68427A",
+    "lastLsn": "97000000232700001",
+    "measurement": {
+      "mode": "control",
+      "watermark": "2026-12-06T16:52:27.2292730Z",
+      "incident": "2026-12-06T16:52:27.8830513Z",
+      "verifiedUtc": "2026-12-06T16:52:34.805Z",
+      "rpoMs": 654,
+      "rtoMs": 6920
+    },
+    "fence": {
+      "gateSql": 51068,
+      "retained": 1,
+      "committedAuditMatches": 0,
+      "activeWriteTransactions": 0,
+      "removed": 1,
+      "remaining": 0
+    },
+    "http": {
+      "oldAccessAB": [
+        401,
+        401
+      ],
+      "oldRefresh": "invalid_grant",
+      "oldCode": "invalid_grant",
+      "oldCookie": 403,
+      "revokedCreate": 403,
+      "disabledNativeClient": "access_denied"
+    }
+  },
+  "tenantARestore": {
+    "sourceLogSha256": "8FD1A0B9D4A491CD575F8EF3F2D19E8FB219D5C83E2AC87B0354FB2D3919B2A6",
+    "lastLsn": "97000000119600001",
+    "measurement": {
+      "mode": "tenant-a",
+      "watermark": "2026-12-06T16:53:24.5318472Z",
+      "incident": "2026-12-06T16:53:25.0443135Z",
+      "verifiedUtc": "2026-12-06T16:53:32.509Z",
+      "rpoMs": 513,
+      "rtoMs": 7454
+    },
+    "preservedWarehouseRowsAB": [
+      600,
+      150
+    ],
+    "http": {
+      "oldAccessA": 401,
+      "oldRefreshA": "invalid_grant",
+      "freshAccessA": 403,
+      "tenantB": 200
+    }
+  },
+  "beforeFirstWrite": {
+    "sourceLogSha256": "F7BFD75C94E64BC9A3AA42F295FEAF2BFA80DF777B129DF3D847F81DA114E9CF",
+    "cutover": {
+      "legacyFrozenUtc": "2026-12-06T16:52:34.131Z",
+      "activeWriteTransactions": 0,
+      "legacyBackupLastLsn": "97000000325000001",
+      "catalogParity": [
+        {
+          "tenant": "A",
+          "rows": 600,
+          "sourceSha256": "253D5C7AC6DB0D0CE21323BD22FB7E6D8D0EC7D5116764F516DAEDED198202B6",
+          "targetSha256": "253D5C7AC6DB0D0CE21323BD22FB7E6D8D0EC7D5116764F516DAEDED198202B6",
+          "targetOrphanOwners": 0
+        },
+        {
+          "tenant": "B",
+          "rows": 150,
+          "sourceSha256": "6A2CD98EFD35AAB3E2FB00C1DD8D3AE5DE9E685C030A4448394EEF028D5F473F",
+          "targetSha256": "6A2CD98EFD35AAB3E2FB00C1DD8D3AE5DE9E685C030A4448394EEF028D5F473F",
+          "targetOrphanOwners": 0
+        }
+      ],
+      "privateSmokeUtc": "2026-12-06T16:52:55.369Z",
+      "freezeToPrivateSmokeMs": 21237,
+      "http": {
+        "webAB": [
+          200,
+          200
+        ],
+        "nativeAB": [
+          200,
+          200
+        ],
+        "crossCatalog": [
+          404,
+          404
+        ]
+      },
+      "auditBeforeFirstWriteAB": [
+        0,
+        0
+      ]
+    },
+    "rollback": {
+      "outcome": "PASS",
+      "returnedUtc": "2026-12-06T16:53:01.282Z",
+      "elapsedMs": 5913,
+      "legacyWriteHttp": 200,
+      "tenantBearerHttp": 401,
+      "tenantsReadOnly": true
+    }
+  },
+  "afterFirstWrite": {
+    "sourceLogSha256": "F67910E02AB8DC35BB00B2CE0CACBCD8AF9A186687B929EA6BEF5DBDE3764769",
+    "cutover": {
+      "legacyFrozenUtc": "2026-12-06T16:53:20.118Z",
+      "activeWriteTransactions": 0,
+      "legacyBackupLastLsn": "97000000325700001",
+      "catalogParity": [
+        {
+          "tenant": "A",
+          "rows": 600,
+          "sourceSha256": "954864DD3D097BCBDB277BF636DD769EBC44EB5B1F90ACC50F6471E7CB8DD472",
+          "targetSha256": "954864DD3D097BCBDB277BF636DD769EBC44EB5B1F90ACC50F6471E7CB8DD472",
+          "targetOrphanOwners": 0
+        },
+        {
+          "tenant": "B",
+          "rows": 150,
+          "sourceSha256": "4BE6CEA11D9806082D8F613BEBB04B94601FB136CC0403CEE483AB52BA371F4E",
+          "targetSha256": "4BE6CEA11D9806082D8F613BEBB04B94601FB136CC0403CEE483AB52BA371F4E",
+          "targetOrphanOwners": 0
+        }
+      ],
+      "privateSmokeUtc": "2026-12-06T16:53:41.165Z",
+      "freezeToPrivateSmokeMs": 21047,
+      "http": {
+        "webAB": [
+          200,
+          200
+        ],
+        "nativeAB": [
+          200,
+          200
+        ],
+        "crossCatalog": [
+          404,
+          404
+        ]
+      },
+      "auditBeforeFirstWriteAB": [
+        0,
+        0
+      ]
+    },
+    "reverseCutover": {
+      "outcome": "STOP",
+      "legacyRows": 750,
+      "tenantRows": 751,
+      "legacyGlobalReadGrant": 1,
+      "tenantReadGrantAB": [
+        0,
+        1
+      ]
+    },
+    "rollback": {
+      "outcome": "PASS",
+      "verifiedUtc": "2026-12-06T16:53:50.332Z",
+      "elapsedMs": 5160,
+      "legacyReadOnly": true,
+      "acceptedWriteAuditUtc": "2026-12-06T16:53:41.7792642Z",
+      "warehouseId": "f5ff9bea-7b51-4d81-9867-fea87c99f6ff",
+      "version": "9fdc171a-2b6c-41c8-95e9-68d3a5e8e57a",
+      "auditAB": [
+        1,
+        0
+      ],
+      "http": {
+        "oldA": 401,
+        "freshA": 403,
+        "tenantB": 200
+      },
+      "packageDllSha256": "8ebc60bc7ecad58bfc8a668e7fb9f38120130805577d0cd87b010ca23038b2ef"
+    }
+  }
+}

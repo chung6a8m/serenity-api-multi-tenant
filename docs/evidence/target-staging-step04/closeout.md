@@ -40,6 +40,8 @@ RPO đo từ marker SQL có trong backup đến sự cố mô phỏng. Thay đ�
 
 ## Tái lập và receipt
 
+Bản [receipt JSON đã lọc](rehearsal.json) ghi số đo restore và kết quả HTTP/SQL của hai nhánh cutover/rollback. SHA-256 `5F16BF2C8723F302070AB693432ACA5F2C2464AE505B4793FA7947D063A6ABC2`.
+
 Harness, log HTTP/SQL đã lọc và ledger nằm dưới `artifacts/production-readiness/target-staging-step04-d1aa515/`. Hai lượt restore cuối và hai lượt cutover trả exit code 0. Lượt Control Plane đầu trả 1 do thứ tự replay đã nêu. Catalog và backup synthetic của các lượt được dọn sau khi kết thúc. [Chính sách evidence](../../verification/evidence-policy.md)
 
 ```powershell
