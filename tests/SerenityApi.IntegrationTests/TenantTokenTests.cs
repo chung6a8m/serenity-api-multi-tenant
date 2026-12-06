@@ -175,7 +175,8 @@ public sealed class TenantTokenTests
     }
 }
 
-internal sealed class TenantAuthenticationFixture : AuthenticationFixture
+internal sealed class TenantAuthenticationFixture : ApiFixture
 {
+    protected override bool EnableAuthentication => true;
     protected override void ConfigureHost(IWebHostBuilder builder) => builder.UseSetting("MultiTenancy:Enabled", "true");
 }
