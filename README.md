@@ -5,7 +5,7 @@ Web API nhiều tenant trên **ASP.NET Core 10, Serenity 10.12.0, SQL Server và
 ## Tình trạng dự án
 
 - **MT-00 / Baseline:** đã nhập chính xác 412 tệp từ `serenity-api@288a1c714e9f9d206705ef6227654c017e6a33fd`; cây Git khớp SHA `49b9f37384669197bf5bc5b3861ba60f23ef8cb7`.
-- **Multi-tenant runtime:** đến MT-05B, tenant auth, provisioning/routing SQL, tenant ACL và Warehouse có bằng chứng **LOCAL_VERIFIED**. Các ca HTTP và SQL Warehouse dùng hai catalog có cùng ID. Xem phạm vi cụ thể trong [acceptance matrix](docs/multitenancy/acceptance.md).
+- **Nghiệm thu MT-00–MT-08:** đã chốt phạm vi local. MT-08 có bằng chứng **LOCAL_VERIFIED** trên hai tenant SQL Server, gồm web/native và hồi quy baseline. Production ở trạng thái **NO-GO**. Xem [biên bản nghiệm thu và điều kiện mở production](docs/multitenancy/production-readiness.md).
 - **Kiến trúc đích:** một host, một **Control Plane database** quản lý System → Organizations → Tenants, **mỗi tenant một SQL Server database** riêng cho nghiệp vụ. Tenant resolution, membership, permissions và database routing phải do server xác nhận.
 - **Định hướng tái sử dụng:** giữ Serenity/Serene Rows, CRUD, quyền, OpenIddict, contract và SDK; ưu tiên **0 patch Serenity core**.
 
@@ -18,6 +18,7 @@ Web API nhiều tenant trên **ASP.NET Core 10, Serenity 10.12.0, SQL Server và
 | [Roadmap MT-00–MT-08](docs/multitenancy/roadmap.md) | Increment, dependency, ranh giới PR, điều kiện nghiệm thu |
 | [Bàn giao kiểm chứng MT-08](docs/multitenancy/verification-handoff.md) | Lệnh tái lập, provenance và gate web/native/SQL |
 | [Acceptance matrix](docs/multitenancy/acceptance.md) | Test âm tính A/B, SQL thực, auth/roles/CRUD/lookup/cache/SDK/ops |
+| [Chốt nghiệm thu và điều kiện mở production](docs/multitenancy/production-readiness.md) | Bằng chứng MT-00–MT-08, ca còn thiếu và quyết định phát hành |
 | [Impact inventory](docs/multitenancy/impact-inventory.md) | Các điểm tích hợp đang đơn tenant phải cập nhật |
 | [Provenance](docs/multitenancy/baseline-provenance.md) | Snapshot nguồn, hash, license và phương án đối chiếu |
 
