@@ -67,9 +67,9 @@ public sealed class WarehouseEndpoint : ServiceEndpoint
     public async Task<ActionResult<WarehouseSaveResponse>> Update(IUnitOfWork uow, WarehouseUpdateRequest request,
         [FromServices] WarehouseSaveHandler handler, [FromServices] TimeProvider clock, CancellationToken cancellationToken)
     {
-        var id = ParseWriteId(request.EntityId);
+        var id = WarehouseRequestFields.ParseWriteId(request.EntityId);
         var entity = (request.Entity ?? throw WarehouseRequestFields.InvalidRequest()).ToRow(creating: false);
-        entity.Version = ParseWriteId(request.Version);
+        entity.Version = WarehouseRequestFields.ParseWriteId(request.Version);
         uow.Connection.SetCommandTimeout(QueryTimeoutSeconds);
         await WarehouseWriteGuard.EnsureAsync(uow, User, clock, cancellationToken);
         return ConfirmWrite(uow, await handler.UpdateAsync(uow,
@@ -82,8 +82,8 @@ public sealed class WarehouseEndpoint : ServiceEndpoint
     {
         var delete = new WarehouseDeleteVersionRequest
         {
-            EntityId = ParseWriteId(request.EntityId),
-            Version = ParseWriteId(request.Version)
+            EntityId = WarehouseRequestFields.ParseWriteId(request.EntityId),
+            Version = WarehouseRequestFields.ParseWriteId(request.Version)
         };
         uow.Connection.SetCommandTimeout(QueryTimeoutSeconds);
         await WarehouseWriteGuard.EnsureAsync(uow, User, clock, cancellationToken);
@@ -104,11 +104,5 @@ public sealed class WarehouseEndpoint : ServiceEndpoint
         // Serenity can suppress InvalidOperationException from a zombied transaction.
         if (awaitingWriteCommit && context.Exception is null && !writeCommitted)
             throw new InvalidOperationException("The warehouse transaction did not confirm its commit.");
-    }
-
-    private static Guid ParseWriteId(string? value)
-    {
-        var id = WarehouseRequestFields.ParseId(value);
-        return id != Guid.Empty ? id : throw WarehouseRequestFields.InvalidRequest();
     }
 }

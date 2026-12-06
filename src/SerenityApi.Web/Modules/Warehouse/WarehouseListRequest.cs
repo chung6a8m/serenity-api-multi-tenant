@@ -114,6 +114,12 @@ public sealed class WarehouseListRequest
 
 internal static class WarehouseRequestFields
 {
+    internal static Guid ParseWriteId(string? value)
+    {
+        var id = ParseId(value);
+        return id != Guid.Empty ? id : throw InvalidRequest();
+    }
+
     private static readonly Dictionary<string, int> FieldLengths = new(StringComparer.Ordinal)
     {
         [nameof(WarehouseRow.WarehouseId)] = 36,

@@ -4,7 +4,7 @@ namespace SerenityApi.Multitenancy;
 
 internal sealed class TenantConnectionResolver(IHttpContextAccessor accessor, TenantDatabaseMap databases)
 {
-    internal async Task<SqlConnection> OpenAsync(CancellationToken cancellationToken)
+    internal async Task<SqlConnection> OpenAsync(CancellationToken cancellationToken, bool requireWarehouseAudit = false)
     {
         if (accessor.HttpContext?.Features.Get<TenantContext>() is not { } tenant)
             throw new TenantDatabaseException("VerifiedTenantRequired");
@@ -14,7 +14,7 @@ internal sealed class TenantConnectionResolver(IHttpContextAccessor accessor, Te
         try
         {
             await connection.OpenAsync(cancellationToken);
-            await TenantMigrations.VerifyAsync(connection, tenant.TenantId, cancellationToken);
+            await TenantMigrations.VerifyAsync(connection, tenant.TenantId, cancellationToken, requireWarehouseAudit);
             verified = true;
             return connection;
         }

@@ -6,12 +6,15 @@ using SerenityApi.Migrations.TenantDB;
 namespace SerenityApi.Multitenancy;
 
 internal sealed record TenantMigrationTarget(Guid TenantId);
+internal sealed record TenantCatalog(string Server, string Name, int Id);
 
 internal static class TenantMigrations
 {
     internal const long InitialVersion = 20261206180000;
+    internal const long WarehouseAuditVersion = 20261206220000;
 
-    internal static async Task<long> ApplyAsync(string target, Guid tenantId, CancellationToken cancellationToken)
+    internal static async Task<long> ApplyAsync(string target, Guid tenantId, CancellationToken cancellationToken,
+        long? targetVersion = null, TenantCatalog? expectedCatalog = null)
     {
         var sql = TenantDatabaseMap.Parse(target);
         await using var guard = new SqlConnection(new SqlConnectionStringBuilder(sql.ConnectionString)
@@ -29,7 +32,10 @@ internal static class TenantMigrations
                     (name <> 'VersionInfo' OR schema_id <> SCHEMA_ID('dbo'))) THEN -1
                 WHEN OBJECT_ID(N'dbo.VersionInfo', N'U') IS NOT NULL THEN 2 ELSE 0 END;
             """;
-        switch ((int)(await command.ExecuteScalarAsync(cancellationToken))!)
+        var state = (int)(await command.ExecuteScalarAsync(cancellationToken))!;
+        if (expectedCatalog is not null && state != 1)
+            throw new TenantDatabaseException("TenantDatabaseIdentityMissing");
+        switch (state)
         {
             case 1:
                 await VerifyIdentityAsync(guard, tenantId, cancellationToken);
@@ -42,6 +48,9 @@ internal static class TenantMigrations
                     throw new TenantDatabaseException("TenantDatabaseIdentityMissing");
                 break;
         }
+
+        if (expectedCatalog is not null && await ReadCatalogAsync(guard, cancellationToken) != expectedCatalog)
+            throw new TenantDatabaseException("TenantDatabaseTargetMismatch");
 
         using var services = new ServiceCollection()
             .AddLogging()
@@ -57,11 +66,27 @@ internal static class TenantMigrations
             .BuildServiceProvider();
         using var scope = services.CreateScope();
         cancellationToken.ThrowIfCancellationRequested();
-        scope.ServiceProvider.GetRequiredService<IMigrationRunner>().MigrateUp();
-        return await VerifyAsync(guard, tenantId, cancellationToken);
+        var runner = scope.ServiceProvider.GetRequiredService<IMigrationRunner>();
+        if (targetVersion is { } version)
+            runner.MigrateUp(version);
+        else
+            runner.MigrateUp();
+        return await VerifyAsync(guard, tenantId, cancellationToken,
+            requireWarehouseAudit: targetVersion is null or >= WarehouseAuditVersion);
     }
 
-    internal static async Task<long> VerifyAsync(SqlConnection connection, Guid tenantId, CancellationToken cancellationToken)
+    internal static async Task<TenantCatalog> ReadCatalogAsync(SqlConnection connection, CancellationToken cancellationToken)
+    {
+        using var command = connection.CreateCommand();
+        command.CommandText = "SELECT CONVERT(nvarchar(128), SERVERPROPERTY(N'ServerName')), DB_NAME(), CONVERT(int, DB_ID())";
+        await using var reader = await command.ExecuteReaderAsync(System.Data.CommandBehavior.SingleRow, cancellationToken);
+        if (!await reader.ReadAsync(cancellationToken) || reader.IsDBNull(0))
+            throw new TenantDatabaseException("TenantDatabaseIdentityMissing");
+        return new(reader.GetString(0), reader.GetString(1), reader.GetInt32(2));
+    }
+
+    internal static async Task<long> VerifyAsync(SqlConnection connection, Guid tenantId, CancellationToken cancellationToken,
+        bool requireWarehouseAudit = false)
     {
         await VerifyIdentityAsync(connection, tenantId, cancellationToken);
         using var command = connection.CreateCommand();
@@ -69,8 +94,13 @@ internal static class TenantMigrations
             SELECT MAX(Version) FROM dbo.VersionInfo
             WHERE EXISTS (SELECT 1 FROM dbo.VersionInfo WHERE Version = @version)
                 AND COL_LENGTH(N'dbo.Warehouses', N'Version') IS NOT NULL
+                AND (@requireWarehouseAudit = 0 OR (
+                    EXISTS (SELECT 1 FROM dbo.VersionInfo WHERE Version = @warehouseAuditVersion)
+                    AND COL_LENGTH(N'dbo.WarehouseMutationAudit', N'ResultVersion') IS NOT NULL))
             """;
         command.Parameters.AddWithValue("@version", InitialVersion);
+        command.Parameters.AddWithValue("@requireWarehouseAudit", requireWarehouseAudit);
+        command.Parameters.AddWithValue("@warehouseAuditVersion", WarehouseAuditVersion);
         return await command.ExecuteScalarAsync(cancellationToken) is long version ? version :
             throw new TenantDatabaseException("TenantDatabaseSchemaUnverified");
     }
