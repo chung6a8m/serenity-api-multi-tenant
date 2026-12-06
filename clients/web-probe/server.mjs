@@ -17,7 +17,9 @@ try {
 const clientId = process.env.SAPI_PROBE_CLIENT_ID;
 const configuredRedirect = process.env.SAPI_PROBE_REDIRECT_URI;
 const configuredScopes = process.env.SAPI_PROBE_SCOPES;
-const managed = [clientId, configuredRedirect, configuredScopes].some(value => value !== undefined);
+const tenants = (process.env.SAPI_PROBE_TENANTS ?? '').trim().split(/\s+/).filter(Boolean);
+const managed = clientId !== undefined || configuredRedirect !== undefined ||
+  configuredScopes !== undefined && !tenants.length;
 let redirect;
 let tls;
 try {
@@ -38,7 +40,8 @@ try {
 const origin = redirect.origin;
 const settings = { authority, clientId: clientId ?? 'sapi-web-probe', redirectUri: redirect.href,
   scopes: configuredScopes?.trim().split(/ +/) ?? ['warehouse.read', 'warehouse.write', 'offline_access'],
-  developmentLoopback: !managed };
+  developmentLoopback: !managed,
+  tenants };
 const files = new Map([
   ['/', ['index.html', 'text/html; charset=utf-8']],
   [redirect.pathname, ['index.html', 'text/html; charset=utf-8']],
@@ -47,6 +50,9 @@ const files = new Map([
   ['/warehouse-draft.js', ['dist/web-probe/src/warehouse-draft.js', 'text/javascript']],
   ['/typescript-sdk/src/client-profile.js', ['dist/typescript-sdk/src/client-profile.js', 'text/javascript']],
   ['/typescript-sdk/src/generated.js', ['dist/typescript-sdk/src/generated.js', 'text/javascript']],
+  ['/typescript-sdk/src/generated-tenant.js', ['dist/typescript-sdk/src/generated-tenant.js', 'text/javascript']],
+  ['/typescript-sdk/src/tenant-session.js', ['dist/typescript-sdk/src/tenant-session.js', 'text/javascript']],
+  ['/typescript-sdk/src/role-reference-cache.js', ['dist/typescript-sdk/src/role-reference-cache.js', 'text/javascript']],
   ['/typescript-sdk/src/refresh-session.js', ['dist/typescript-sdk/src/refresh-session.js', 'text/javascript']],
   ['/typescript-sdk/src/transport.js', ['dist/typescript-sdk/src/transport.js', 'text/javascript']],
   ['/oauth4webapi.js', ['node_modules/oauth4webapi/build/index.js', 'text/javascript']],

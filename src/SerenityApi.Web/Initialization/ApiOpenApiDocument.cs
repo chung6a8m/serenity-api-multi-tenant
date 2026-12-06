@@ -6,13 +6,14 @@ using OpenIddict.Validation.AspNetCore;
 using SerenityApi.Authentication;
 using SerenityApi.Administration;
 using SerenityApi.Warehouse;
+using SerenityApi.Multitenancy;
 using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 
 namespace SerenityApi.Initialization;
 
-internal static class ApiOpenApiDocument
+internal static partial class ApiOpenApiDocument
 {
     private sealed record Operation(string Id, string Response, bool SafeToReplay,
         string? Request = null, bool CanReturnNotFound = false, bool Warehouse = false, Type? BodyType = null,
@@ -116,6 +117,9 @@ internal static class ApiOpenApiDocument
 
     public static async Task<string> BuildJsonAsync(WebApplication app)
     {
+        if (app.Services.GetRequiredService<TenantMode>().Enabled)
+            return await BuildTenantJsonAsync(app);
+
         var apiExplorer = app.Services.GetRequiredService<IApiDescriptionGroupCollectionProvider>();
         var policies = app.Services.GetRequiredService<IAuthorizationPolicyProvider>();
         var paths = new JsonObject();
@@ -212,9 +216,9 @@ internal static class ApiOpenApiDocument
         }) + "\n";
     }
 
-    private static JsonObject Describe(Operation operation)
+    private static JsonObject Describe(Operation operation, ApiOperationCapabilities.Requirements? prerequisites = null)
     {
-        var required = ApiOperationCapabilities.ForOperation(operation.Id);
+        var required = prerequisites ?? ApiOperationCapabilities.ForOperation(operation.Id);
         var responses = new SortedDictionary<int, string>
         {
             [200] = "Successful response.",

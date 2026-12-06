@@ -6,6 +6,11 @@ const outputs = {
   typescript: new URL('../clients/typescript-sdk/src/generated.ts', import.meta.url),
   dotnet: new URL('../clients/dotnet-sdk/Generated.cs', import.meta.url)
 };
+const tenantContract = new URL('../docs/contracts/tenant-v1.openapi.json', import.meta.url);
+const tenantOutputs = {
+  typescript: new URL('../clients/typescript-sdk/src/generated-tenant.ts', import.meta.url),
+  dotnet: new URL('../clients/dotnet-sdk/Generated.Tenant.cs', import.meta.url)
+};
 const annotations = new Set(['description', 'title', 'example', 'examples', 'externalDocs']);
 const namedChildren = new Set(['properties', 'schemas', 'securitySchemes', 'headers', 'responses', 'content', 'paths', '$defs']);
 const identifier = /^[A-Za-z][A-Za-z0-9_]*$/;
@@ -145,8 +150,21 @@ function collectResponseEncodings(response, schemas) {
 function operations(document) {
   const names = new Set();
   return Object.entries(document.paths).flatMap(([path, methods]) => Object.entries(methods).map(([method, operation]) => {
-    if (!httpMethods.has(method) || !path.startsWith('/api/v1/') || path.includes('{') || operation.parameters?.length)
+    if (!httpMethods.has(method) || !path.startsWith('/api/v1/'))
       throw new Error('Unsupported operation or parameters: ' + method + ' ' + path);
+    const parameters = operation.parameters ?? [];
+    const routeParameters = parameters.filter(item => item.in === 'path');
+    const queryParameters = parameters.filter(item => item.in === 'query');
+    const placeholders = [...path.matchAll(/\{([A-Za-z][A-Za-z0-9_]*)\}/g)].map(match => match[1]);
+    if (parameters.length !== routeParameters.length + queryParameters.length ||
+        new Set(parameters.map(item => item.name)).size !== parameters.length ||
+        routeParameters.map(item => item.name).join() !== placeholders.join() ||
+        /[{}]/.test(path.replace(/\{[A-Za-z][A-Za-z0-9_]*\}/g, '')) ||
+        parameters.some(item => !assertIdentifier(item.name) ||
+          ['body', 'signal', 'query', 'path', 'cancellationToken'].includes(item.name) ||
+          (item.in === 'path' ? !item.required || item.schema?.type !== 'integer' :
+            item.required || !['integer', 'string'].includes(item.schema?.type))))
+      throw new Error('Unsupported operation parameters: ' + path);
     const name = assertIdentifier(operation.operationId);
     if (names.has(name)) throw new Error('Duplicate operation ID: ' + name);
     names.add(name);
@@ -161,7 +179,7 @@ function operations(document) {
       const member = shape.properties[field];
       return member?.type === 'array' && member.items?.type === 'string';
     });
-    return { path, method: method.toUpperCase(), name, response, body, encodings, stringArrays };
+    return { path, method: method.toUpperCase(), name, response, body, encodings, stringArrays, routeParameters, queryParameters };
   }));
 }
 
@@ -189,17 +207,34 @@ export function generate(document, bytes = JSON.stringify(document), {
     ...typeModels,
     'export class ApiClient {',
     '  constructor(private readonly transport: ApiTransport) {}',
-    ...methods.map(({ name, body, method, path, response, encodings, stringArrays }) => {
+    ...methods.map(({ name, body, method, path, response, encodings, stringArrays, routeParameters, queryParameters }) => {
       const member = name[0].toLowerCase() + name.slice(1);
-      const parameter = body ? 'body: ' + body + ', ' : '';
+      const signature = [
+        ...routeParameters.map(item => item.name + ': ' + typescriptType(item.schema)),
+        ...(body ? ['body: ' + body] : []),
+        ...(queryParameters.length ? ['query: { ' + queryParameters.map(item =>
+          item.name + '?: ' + typescriptType(item.schema) + ';').join(' ') + ' } = {}'] : []),
+        'signal?: AbortSignal'
+      ].join(', ');
+      let requestPath = JSON.stringify(path);
+      for (const { name: parameter } of routeParameters)
+        requestPath = requestPath.replace('{' + parameter + '}', '" + encodeURIComponent(' + parameter + ') + "')
+          .replace(/ \+ ""$/, '');
+      const query = queryParameters.length ? [
+        '    const parameters = new URLSearchParams();',
+        ...queryParameters.map(({ name: parameter }) => '    if (query.' + parameter +
+          ' !== undefined) parameters.append("' + parameter + '", String(query.' + parameter + '));'),
+        '    const path = ' + requestPath + ' + (parameters.size ? "?" + parameters : "");'
+      ] : [];
       const argument = body ? 'body' : 'undefined';
       const numericOptions = Object.keys(encodings).length ? ', ' + JSON.stringify(encodings) : '';
       const validation = stringArrays.length
         ? '.then(value => requireStringArrayFields(value, ' + JSON.stringify(stringArrays) + '))' : '';
       return [
         '',
-        '  ' + member + '(' + parameter + 'signal?: AbortSignal): Promise<' + response + '> {',
-        '    return this.transport.send<' + response + '>(' + JSON.stringify(method) + ', ' + JSON.stringify(path) +
+        '  ' + member + '(' + signature + '): Promise<' + response + '> {',
+        ...query,
+        '    return this.transport.send<' + response + '>(' + JSON.stringify(method) + ', ' + (query.length ? 'path' : requestPath) +
           ', ' + argument + ', signal' + numericOptions + ')' + validation + ';',
         '  }'
       ].join('\n');
@@ -219,12 +254,38 @@ export function generate(document, bytes = JSON.stringify(document), {
     ...schemas.flatMap(([name, schema]) => [csharpModel(name, schema), '']),
     'public sealed class ApiClient(ApiTransport transport)',
     '{',
-    ...methods.map(({ name, body, method, path, response }) => {
-      const parameter = body ? body + ' body, ' : '';
+    ...methods.map(({ name, body, method, path, response, routeParameters, queryParameters }) => {
+      const signature = [
+        ...routeParameters.map(item => csharpType(item.schema) + ' ' + item.name),
+        ...(body ? [body + ' body'] : []),
+        ...queryParameters.map(item => csharpType(item.schema) + '? ' + item.name + ' = null'),
+        'CancellationToken cancellationToken = default'
+      ].join(', ');
+      let requestPath = JSON.stringify(path);
+      for (const { name: parameter } of routeParameters)
+        requestPath = requestPath.replace('{' + parameter + '}', '{' + parameter + '.ToString(System.Globalization.CultureInfo.InvariantCulture)}');
+      if (routeParameters.length) requestPath = '$' + requestPath;
       const argument = body ? 'body' : 'null';
+      const declaration = '    public Task<' + response + '> ' + name + 'Async(' + signature + ')';
+      const send = uri => 'transport.SendAsync<' + response + '>(' + JSON.stringify(method) + ', ' + uri + ', ' + argument + ', cancellationToken);';
+      if (queryParameters.length) return [
+        declaration,
+        '    {',
+        '        var parameters = new List<string>();',
+        ...queryParameters.flatMap(({ name: parameter, schema }) => [
+          '        if (' + parameter + ' is { } ' + parameter + 'Value)',
+          '            parameters.Add("' + parameter + '=" + ' + (schema.type === 'string' ?
+            'Uri.EscapeDataString(' + parameter + 'Value)' :
+            parameter + 'Value.ToString(System.Globalization.CultureInfo.InvariantCulture)') + ');'
+        ]),
+        '        var path = ' + requestPath + ' + (parameters.Count == 0 ? "" : "?" + string.Join("&", parameters));',
+        '        return ' + send('path'),
+        '    }',
+        ''
+      ].join('\n');
       return [
-        '    public Task<' + response + '> ' + name + 'Async(' + parameter + 'CancellationToken cancellationToken = default) =>',
-        '        transport.SendAsync<' + response + '>(' + JSON.stringify(method) + ', ' + JSON.stringify(path) + ', ' + argument + ', cancellationToken);',
+        declaration + ' =>',
+        '        ' + send(requestPath),
         ''
       ].join('\n');
     }),
@@ -298,12 +359,13 @@ function main(args) {
     }
     return;
   }
-  if (!['generate', 'check'].includes(mode) || second)
-    throw new Error('Usage: node scripts/api-contract.mjs generate|check [contract.json] or compare BASE.json CANDIDATE.json [TRANSITIONS.json]');
-  const bytes = readFileSync(first ?? defaultContract);
-  const generated = generate(JSON.parse(bytes), bytes);
-  for (const [kind, path] of Object.entries(outputs)) {
-    if (mode === 'generate') writeFileSync(path, generated[kind]);
+  if (!['generate', 'check', 'generate-tenant', 'check-tenant'].includes(mode) || second)
+    throw new Error('Usage: node scripts/api-contract.mjs generate|check|generate-tenant|check-tenant [contract.json] or compare BASE.json CANDIDATE.json [TRANSITIONS.json]');
+  const tenant = mode.endsWith('-tenant');
+  const bytes = readFileSync(first ?? (tenant ? tenantContract : defaultContract));
+  const generated = generate(JSON.parse(bytes), bytes, tenant ? { dotnetNamespace: 'SerenityApi.Sdk.Tenant' } : {});
+  for (const [kind, path] of Object.entries(tenant ? tenantOutputs : outputs)) {
+    if (mode.startsWith('generate')) writeFileSync(path, generated[kind]);
     else if (readFileSync(path, 'utf8').replaceAll('\r\n', '\n') !== generated[kind]) {
       console.error('Generated SDK is stale: ' + path.pathname);
       process.exitCode = 1;

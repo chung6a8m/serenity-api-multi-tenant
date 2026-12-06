@@ -4,6 +4,8 @@ Client chạy TypeScript trong Chrome và gọi Warehouse, `/me` và session API
 
 ## Build và chạy thủ công
 
+Để chạy ở chế độ tenant, đặt `SAPI_PROBE_TENANTS` thành danh sách tenant UUID phân tách bằng khoảng trắng, chọn tenant rồi bấm **Sign in to Warehouse**. Tenant phải có trong registry và cấp quyền truy cập cho public client. Chọn tenant khác và bấm **Switch tenant** để mở lượt đăng nhập mới. Bản nháp chờ đăng nhập lại chỉ áp dụng cho cùng authority, client, tenant và subject. **Revoke all sessions** thu hồi các phiên thuộc tenant đang hoạt động. Xem [hợp đồng tenant v1](../../docs/contracts/tenant-v1.md).
+
 Cần Node.js **26.13.1**, Chrome, và host Development với chứng chỉ HTTPS được máy và Chrome tin cậy. Chuẩn bị database synthetic, áp dụng migration, chạy host và tạo dữ liệu thử như mô tả trong [hướng dẫn bootstrap](../../docs/operations/bootstrap.md). Migration đăng ký `sapi-web-probe` với callback `http://127.0.0.1:4173/callback`.
 
 Từ thư mục repository:

@@ -8,6 +8,8 @@ import {
 
 const timeout = () => AbortSignal.timeout(10_000);
 const emptyFields = { code: '', name: '', note: '', clearNote: false, active: true };
+export type WarehouseApi = Pick<ApiClient, Extract<keyof ApiClient, `warehouse${string}`> |
+  'getMe' | 'listSessions' | 'revokeSession' | 'revokeAllSessions'>;
 
 function fieldsFor(row: WarehouseRecord): WarehouseFields {
   return { code: row.Code!, name: row.Name!, note: row.Note ?? '', clearNote: false, active: row.IsActive };
@@ -21,11 +23,13 @@ function warehouseRecord(row: WarehouseRow): WarehouseRecord {
 }
 
 export async function openWarehouse(
-  api: ApiClient,
-  session: RefreshSession,
+  api: WarehouseApi,
+  session: Pick<RefreshSession, 'clear' | 'refreshAccessToken'>,
   continuation: WarehouseContinuation | undefined,
   requireSignIn: (continuation?: WarehouseContinuation) => void,
   signedOut: () => void,
+  partition: (subject: string) => string = subject => subject,
+  tenantId?: string,
 ) {
   const result = document.querySelector<HTMLElement>('#result')!;
   const profileRetry = document.querySelector<HTMLButtonElement>('#profile-retry')!;
@@ -97,7 +101,7 @@ export async function openWarehouse(
     if (!profile || form.hidden) return undefined;
     const fields = getFields();
     if (!needsReview && original && !warehouseUpdate(original, fields)) return undefined;
-    return { subject: profile.Subject, draft: { original, pendingCreate, fields, needsReview } };
+    return { subject: partition(profile.Subject), draft: { original, pendingCreate, fields, needsReview } };
   }
 
   function endWorkspace() {
@@ -204,10 +208,11 @@ export async function openWarehouse(
 
   function showProfile(nextProfile: MeResponse) {
     const canRead = nextProfile.Permissions.includes('Warehouse:Read');
-    if (!canRead && pendingCreate?.subject === nextProfile.Subject) continuation = preserveDraft();
-    if (continuation?.subject !== nextProfile.Subject) continuation = undefined;
+    const owner = partition(nextProfile.Subject);
+    if (!canRead && pendingCreate?.subject === owner) continuation = preserveDraft();
+    if (continuation?.subject !== owner) continuation = undefined;
     profile = nextProfile;
-    profileLabel.textContent = `Signed in as ${profile.DisplayName}`;
+    profileLabel.textContent = `Signed in as ${profile.DisplayName}` + (tenantId ? ` (tenant ${tenantId})` : '');
     warehouseAccess.hidden = !canRead;
     delete result.dataset.code;
     result.textContent = warehouseAccess.hidden ? 'AccessDenied. This account cannot read warehouses.' : '';
@@ -216,7 +221,7 @@ export async function openWarehouse(
       list.replaceChildren();
       page.textContent = '';
     } else if (continuation) {
-      const draft = restoreWarehouseDraft(profile.Subject, continuation);
+      const draft = restoreWarehouseDraft(owner, continuation);
       continuation = undefined;
       if (draft) {
         showForm(draft);
@@ -266,7 +271,8 @@ export async function openWarehouse(
     endWorkspace();
     signedOut();
     if (confirmed) status(sessionStatus, all ? 'AllSessionsRevoked' : 'CurrentSessionRevoked',
-      all ? 'All sessions revoked. Signed out locally.' : 'Current session revoked. Signed out locally.');
+      all ? (tenantId ? 'All sessions in this tenant revoked. Signed out locally.' : 'All sessions revoked. Signed out locally.') :
+        'Current session revoked. Signed out locally.');
     else status(sessionStatus, 'RevocationUnconfirmed', 'Signed out locally. Server revocation could not be confirmed.');
   }
 
@@ -290,7 +296,7 @@ export async function openWarehouse(
   form.addEventListener('submit', event => {
     event.preventDefault();
     if (needsReview || !profile) return;
-    const subject = profile.Subject;
+    const subject = partition(profile.Subject);
     perform(async () => {
       const fields = getFields();
       if (original) {
@@ -320,7 +326,7 @@ export async function openWarehouse(
 
   onClick('warehouse-reload-detail', () => perform(async () => {
     if (!original) {
-      if (!pendingCreate || pendingCreate.subject !== profile?.Subject) return;
+      if (!profile || !pendingCreate || pendingCreate.subject !== partition(profile.Subject)) return;
       const submittedCode = pendingCreate.payload.Entity.Code;
       const matching = await api.warehouseList({ Take: 1, EqualityFilter: { Code: submittedCode } }, timeout());
       if (ended) return;
@@ -362,7 +368,9 @@ export async function openWarehouse(
     if (mayAbandonCreate()) perform(() => logout(false), sessionStatus);
   });
   onClick('session-revoke-all', () => {
-    if (window.confirm('Revoke all sessions for this account, including the current session?') && mayAbandonCreate()) {
+    const prompt = tenantId ? 'Revoke all sessions in this tenant, including the current session?' :
+      'Revoke all sessions for this account, including the current session?';
+    if (window.confirm(prompt) && mayAbandonCreate()) {
       perform(() => logout(true), sessionStatus);
     }
   });
@@ -413,4 +421,11 @@ export async function openWarehouse(
   window.addEventListener('pagehide', endWorkspace, { once: true });
   profileRetry.addEventListener('click', () => { void initialize(); });
   await initialize();
+  return {
+    exitForTenantSwitch() {
+      if (controls.disabled || ended || !mayDiscardDraft()) return false;
+      endWorkspace();
+      return true;
+    },
+  };
 }

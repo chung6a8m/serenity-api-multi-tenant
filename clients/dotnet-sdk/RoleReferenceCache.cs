@@ -6,20 +6,37 @@ namespace SerenityApi.Sdk;
 /// Opt-in memory cache for one authenticated context. Call SetClient on identity or client changes
 /// and pass null on logout. Token rotation within the same context can retain the current client.
 /// </summary>
-public sealed class RoleReferenceCache(ApiClient client, TimeProvider? clock = null)
+public sealed class RoleReferenceCache
 {
-    private readonly TimeProvider clock = clock ?? TimeProvider.System;
+    private readonly TimeProvider clock;
     private readonly object stateLock = new();
-    private ApiClient? client = client;
+    private Func<AdminRoleReferenceRequest, CancellationToken, Task<AdminRoleReferenceResponse>>? client;
     private long epoch;
     private Snapshot? snapshot;
     private Flight? pending;
+
+    public RoleReferenceCache(ApiClient client, TimeProvider? clock = null) : this(Use(client), clock)
+    {
+    }
+
+    private RoleReferenceCache(Func<AdminRoleReferenceRequest, CancellationToken, Task<AdminRoleReferenceResponse>> client,
+        TimeProvider? clock = null)
+    {
+        this.client = client;
+        this.clock = clock ?? TimeProvider.System;
+    }
+
+    internal static RoleReferenceCache Create(Func<AdminRoleReferenceRequest, CancellationToken, Task<AdminRoleReferenceResponse>> client) =>
+        new(client);
+
+    private static Func<AdminRoleReferenceRequest, CancellationToken, Task<AdminRoleReferenceResponse>> Use(ApiClient client) =>
+        client.AdminRoleReferenceAsync;
 
     public void SetClient(ApiClient? client)
     {
         lock (stateLock)
         {
-            this.client = client;
+            this.client = client is null ? null : Use(client);
             Clear();
         }
     }
@@ -30,14 +47,16 @@ public sealed class RoleReferenceCache(ApiClient client, TimeProvider? clock = n
             Clear();
     }
 
-    public Task<IReadOnlyList<AdminRoleLookupItem>> GetAsync()
+    public Task<IReadOnlyList<AdminRoleLookupItem>> GetAsync() => GetAsync(allowFreshSnapshot: true);
+
+    internal Task<IReadOnlyList<AdminRoleLookupItem>> GetAsync(bool allowFreshSnapshot)
     {
         lock (stateLock)
         {
             if (client is null)
                 return Task.FromException<IReadOnlyList<AdminRoleLookupItem>>(
                     new ApiProtocolError("No authenticated role reference client"));
-            if (snapshot is { } saved && clock.GetElapsedTime(saved.LoadedAt) < TimeSpan.FromSeconds(30))
+            if (allowFreshSnapshot && snapshot is { } saved && clock.GetElapsedTime(saved.LoadedAt) < TimeSpan.FromSeconds(30))
                 return Task.FromResult(saved.Rows);
             if (pending is not null)
                 return pending.Completion.Task;
@@ -49,18 +68,18 @@ public sealed class RoleReferenceCache(ApiClient client, TimeProvider? clock = n
         }
     }
 
-    private async Task LoadAsync(ApiClient client, Snapshot? saved, Flight flight)
+    private async Task LoadAsync(Func<AdminRoleReferenceRequest, CancellationToken, Task<AdminRoleReferenceResponse>> client,
+        Snapshot? saved, Flight flight)
     {
         var token = flight.Source.Token;
         try
         {
-            var request = saved is null ? new AdminRoleReferenceRequest() : new() { KnownRevision = saved.Revision };
-            var response = await client.AdminRoleReferenceAsync(request, token).ConfigureAwait(false);
+            var response = await client(saved is null ? new() : new() { KnownRevision = saved.Revision }, token).ConfigureAwait(false);
             token.ThrowIfCancellationRequested();
             Validate(response);
             if (response.Unchanged && saved is null)
             {
-                response = await client.AdminRoleReferenceAsync(new() { KnownRevision = (string?)null }, token).ConfigureAwait(false);
+                response = await client(new() { KnownRevision = (string?)null }, token).ConfigureAwait(false);
                 Validate(response);
                 if (response.Unchanged)
                     throw new ApiProtocolError("Role reference did not return a full catalog");

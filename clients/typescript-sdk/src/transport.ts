@@ -63,6 +63,8 @@ export class ApiTransport {
     baseUrl: string | URL,
     private readonly accessToken: AccessTokenProvider,
     private readonly fetcher: typeof fetch = globalThis.fetch.bind(globalThis),
+    private readonly onFailure?: (status: number) => void,
+    private readonly lifetime?: AbortSignal,
   ) {
     this.baseUrl = new URL(baseUrl);
     if (this.baseUrl.protocol !== 'https:' || this.baseUrl.username || this.baseUrl.password) {
@@ -77,6 +79,7 @@ export class ApiTransport {
     signal?: AbortSignal,
     numberEncodings?: NumberEncodings,
   ): Promise<T> {
+    if (this.lifetime) signal = signal ? AbortSignal.any([this.lifetime, signal]) : this.lifetime;
     if (!path.startsWith('/') || path.startsWith('//') || path.includes('\\') || path.includes('#')) {
       throw new TypeError('Expected an origin-relative API path');
     }
@@ -93,6 +96,7 @@ export class ApiTransport {
     const response = await this.fetcher(url, {
       method, headers, body: payload, signal, credentials: 'omit', redirect: 'error', cache: 'no-store',
     });
+    signal?.throwIfAborted();
     const mediaType = response.headers.get('content-type')?.split(';', 1)[0].trim().toLowerCase();
     const isJson = mediaType === 'application/json' ||
       (mediaType?.startsWith('application/') && mediaType.endsWith('+json'));
@@ -109,7 +113,9 @@ export class ApiTransport {
       await response.body?.cancel().catch(() => undefined);
     }
 
+    signal?.throwIfAborted();
     if (!response.ok) {
+      this.onFailure?.(response.status);
       throw new ApiError(response.status, serviceError(value), response.headers.get('WWW-Authenticate'),
         response.headers.get('Retry-After'));
     }

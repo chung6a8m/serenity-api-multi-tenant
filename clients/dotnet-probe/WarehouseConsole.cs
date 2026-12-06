@@ -9,6 +9,7 @@ namespace SerenityApi.DotnetProbe;
 internal sealed class WarehouseConsole(ClientProfile clientProfile, HttpClient http, WindowsRefreshTokenStore? store)
 {
     private RefreshSession? session;
+    private TenantSession? tenantSession;
     private string? subject;
     private string? pendingRefreshToken;
     private bool pendingResume;
@@ -18,10 +19,29 @@ internal sealed class WarehouseConsole(ClientProfile clientProfile, HttpClient h
 
     internal static async Task<int> RunAsync(ClientProfile clientProfile)
     {
-        WindowsRefreshTokenStore? tokenStore;
         try
         {
-            tokenStore = OpenStore(clientProfile);
+            var resume = true;
+            while (true)
+            {
+                using var store = OpenStore(clientProfile);
+                using var http = NativeAuthorization.CreateClient(clientProfile.Authority);
+                var workspace = new WarehouseConsole(clientProfile, http, store);
+                Guid? next;
+                try
+                {
+                    next = await workspace.RunCommandsAsync(resume);
+                }
+                finally
+                {
+                    workspace.session?.Clear();
+                    workspace.tenantSession?.Dispose();
+                }
+                if (next is not { } selected)
+                    return 0;
+                clientProfile = clientProfile.WithTenant(selected);
+                resume = false;
+            }
         }
         catch (IOException)
         {
@@ -34,23 +54,6 @@ internal sealed class WarehouseConsole(ClientProfile clientProfile, HttpClient h
             return 1;
         }
 
-        try
-        {
-            using var store = tokenStore;
-            using var http = NativeAuthorization.CreateClient(clientProfile.Authority);
-            await new WarehouseConsole(clientProfile, http, store).RunCommandsAsync();
-            return 0;
-        }
-        catch (IOException)
-        {
-            Console.Error.WriteLine("Local input or vault access failed.");
-            return 1;
-        }
-        catch (UnauthorizedAccessException)
-        {
-            Console.Error.WriteLine("The current Windows user cannot access the refresh vault.");
-            return 1;
-        }
         catch (CryptographicException)
         {
             Console.Error.WriteLine("Windows could not secure the refresh vault.");
@@ -72,20 +75,21 @@ internal sealed class WarehouseConsole(ClientProfile clientProfile, HttpClient h
         return WindowsRefreshTokenStore.Open(directory, clientProfile);
     }
 
-    private async Task RunCommandsAsync()
+    private async Task<Guid?> RunCommandsAsync(bool resume)
     {
         using var transport = new ApiTransport(clientProfile.Authority, cancellationToken =>
-            (session ?? throw new ReauthenticationRequiredException()).GetAccessTokenAsync(cancellationToken),
+            tenantSession is { } tenant ? tenant.GetAccessTokenAsync(cancellationToken) :
+                (session ?? throw new ReauthenticationRequiredException()).GetAccessTokenAsync(cancellationToken),
             TimeSpan.FromSeconds(10));
         var api = new ApiClient(transport);
-        await ExecuteSafelyAsync(() => SignInAsync(api, resume: true));
+        await ExecuteSafelyAsync(() => SignInAsync(api, resume));
         Console.WriteLine("Enter help for commands.");
         while (true)
         {
             Console.WriteLine("Ready.");
             var line = await Console.In.ReadLineAsync();
             if (line is null || line.Trim() == "exit")
-                return;
+                return null;
 
             var arguments = line.TrimStart().Split(' ', 2, StringSplitOptions.RemoveEmptyEntries);
             if (arguments.Length == 0)
@@ -93,12 +97,33 @@ internal sealed class WarehouseConsole(ClientProfile clientProfile, HttpClient h
 
             var command = arguments[0];
             var value = arguments.Length == 2 ? arguments[1].TrimStart() : "";
+            if (command == "tenant" && clientProfile.TenantId is { } current)
+            {
+                if (!Guid.TryParseExact(value, "D", out var selected) || selected == Guid.Empty || selected == current)
+                {
+                    Console.WriteLine("Enter a different tenant UUID.");
+                    continue;
+                }
+                if (draft?.HasChanges == true)
+                {
+                    Console.WriteLine("Use discard or save before switching tenants.");
+                    continue;
+                }
+                ClearAuthorization();
+                ResetDraft();
+                return selected;
+            }
             await ExecuteSafelyAsync(() => ExecuteAsync(api, command, value), isMutation: command is "save" or "delete");
         }
     }
 
     private async Task SignInAsync(ApiClient api, bool resume = false)
     {
+        if (clientProfile.TenantId.HasValue)
+        {
+            await SignInTenantAsync(resume);
+            return;
+        }
         session?.Clear();
         session = null;
         subject = null;
@@ -140,6 +165,50 @@ internal sealed class WarehouseConsole(ClientProfile clientProfile, HttpClient h
         await VerifyProfileAsync(api);
     }
 
+    private async Task SignInTenantAsync(bool resume)
+    {
+        tenantSession?.Dispose();
+        tenantSession = null;
+        subject = null;
+        lastViewed = null;
+        TokenSet? tokens = null;
+        string? expectedSubject = null;
+        if (resume)
+        {
+            try
+            {
+                if (store?.Read() is { } previous)
+                {
+                    expectedSubject = store.SelectedSubject;
+                    tokens = await Rotate(previous);
+                }
+            }
+            catch (Exception error) when (error is ReauthenticationRequiredException or CryptographicException)
+            {
+                store?.Clear();
+                expectedSubject = null;
+            }
+        }
+        if (tokens is null)
+        {
+            store?.Clear();
+            tokens = await NativeAuthorization.SignInAsync(http, clientProfile);
+        }
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        var verified = await TenantSession.OpenAsync(clientProfile, tokens, Rotate,
+            expectedSubject, replacement => store?.Save(replacement), timeout.Token);
+        tenantSession = verified;
+        store?.Save(tokens.RefreshToken, verified.Identity.Subject);
+        if (draftOwner != verified.Partition)
+            ResetDraft();
+        subject = verified.Identity.Subject;
+        if (expectedSubject is not null)
+            Console.WriteLine("Stored session resumed.");
+        Console.WriteLine($"Signed in {subject} {JsonSerializer.Serialize(verified.Identity.DisplayName)} (tenant {verified.Identity.TenantId:D})");
+
+        Task<TokenSet> Rotate(string previous) => NativeAuthorization.RotateAsync(http, clientProfile, previous, store, save: false);
+    }
+
     private async Task VerifyProfileAsync(ApiClient api)
     {
         var profile = await api.GetMeAsync();
@@ -175,6 +244,8 @@ internal sealed class WarehouseConsole(ClientProfile clientProfile, HttpClient h
                     logout-all           refresh           signin
                     exit
                     """);
+                if (clientProfile.TenantId.HasValue)
+                    Console.WriteLine("tenant <uuid>        roles");
                 break;
             case "signin":
                 if (session is not null && subject is null)
@@ -258,7 +329,12 @@ internal sealed class WarehouseConsole(ClientProfile clientProfile, HttpClient h
                 }
                 break;
             case "refresh":
-                await RefreshAsync(session ?? throw new ReauthenticationRequiredException());
+                await RefreshAsync(tenantSession is { } tenant ? tenant.RefreshAccessTokenAsync :
+                    (session ?? throw new ReauthenticationRequiredException()).RefreshAccessTokenAsync);
+                break;
+            case "roles" when tenantSession is { } roleSession:
+                var catalog = await roleSession.GetRoleReferenceAsync();
+                Console.WriteLine(JsonSerializer.Serialize(catalog));
                 break;
             default:
                 throw new CommandInputException("Unknown command. Enter help for commands.");
@@ -353,10 +429,10 @@ internal sealed class WarehouseConsole(ClientProfile clientProfile, HttpClient h
         Console.WriteLine(confirmed ? "Signed out. Server revocation confirmed." : "Signed out. Server revocation unconfirmed.");
     }
 
-    private static async Task RefreshAsync(RefreshSession session)
+    private static async Task RefreshAsync(Func<CancellationToken, ValueTask<string>> refresh)
     {
-        var first = session.RefreshAccessTokenAsync().AsTask();
-        var second = session.RefreshAccessTokenAsync().AsTask();
+        var first = refresh(default).AsTask();
+        var second = refresh(default).AsTask();
         var tokens = await Task.WhenAll(first, second);
         if (!string.Equals(tokens[0], tokens[1], StringComparison.Ordinal))
             throw new ReauthenticationRequiredException();
@@ -451,6 +527,8 @@ internal sealed class WarehouseConsole(ClientProfile clientProfile, HttpClient h
     {
         session?.Clear();
         session = null;
+        tenantSession?.Dispose();
+        tenantSession = null;
         subject = null;
         pendingRefreshToken = null;
         pendingResume = false;
@@ -464,7 +542,8 @@ internal sealed class WarehouseConsole(ClientProfile clientProfile, HttpClient h
         draftOwner = null;
     }
 
-    private string RequireSubject() => subject ?? throw new CommandInputException("Sign in again.");
+    private string RequireSubject() => subject is not null ? tenantSession?.Partition ?? subject :
+        throw new CommandInputException("Sign in again.");
 
     private WarehouseDraft RequireDraft() =>
         draft ?? throw new CommandInputException("Use new or edit to open a draft.");

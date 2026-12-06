@@ -18,9 +18,11 @@
   ],
   "exports": {
     "./generated": "./dist/generated.js",
+    "./generated-tenant": "./dist/generated-tenant.js",
     "./transport": "./dist/transport.js",
     "./client-profile": "./dist/client-profile.js",
     "./refresh-session": "./dist/refresh-session.js",
-    "./role-reference-cache": "./dist/role-reference-cache.js"
+    "./role-reference-cache": "./dist/role-reference-cache.js",
+    "./tenant-session": "./dist/tenant-session.js"
   }
 }

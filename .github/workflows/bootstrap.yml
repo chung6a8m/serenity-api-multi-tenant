@@ -65,8 +65,13 @@ jobs:
             --environment Development --Authentication:EnableProofClient=true
           cmp docs/contracts/api-v1.openapi.json artifacts/bootstrap/api-v1.openapi.json
           sha256sum artifacts/bootstrap/api-v1.openapi.json | tee artifacts/bootstrap/api-v1.sha256
+          dotnet src/SerenityApi.Web/bin/Debug/net10.0/SerenityApi.Web.dll \
+            --export-openapi artifacts/bootstrap/tenant-v1.openapi.json \
+            --environment Development --Authentication:EnableProofClient=true --MultiTenancy:Enabled=true
+          cmp docs/contracts/tenant-v1.openapi.json artifacts/bootstrap/tenant-v1.openapi.json
           node --test scripts/api-contract.test.mjs
           node scripts/api-contract.mjs check
+          node scripts/api-contract.mjs check-tenant
           node scripts/sdk-fixture.mjs check
           if [[ -n "$BASE_SHA" ]]; then
             git cat-file -e "$BASE_SHA^{commit}"

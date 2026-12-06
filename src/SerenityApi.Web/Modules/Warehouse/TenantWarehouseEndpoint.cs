@@ -12,7 +12,7 @@ namespace SerenityApi.Warehouse;
 internal sealed record TenantWarehouseGrants(ClaimsPrincipal Principal, string[] Permissions);
 
 [Route("api/v1/Warehouse/[action]")]
-[ApiExplorerSettings(IgnoreApi = true)]
+[ApiExplorerSettings(GroupName = "tenant", IgnoreApi = false)]
 [EnableCors(ProofAuthentication.WebProbeCorsPolicy)]
 [Authorize(Policy = WarehouseEndpoint.ReadPolicy)]
 [IgnoreAntiforgeryToken]

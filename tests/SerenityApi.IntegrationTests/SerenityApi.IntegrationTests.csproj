@@ -12,6 +12,7 @@
     <None Include="../../docs/contracts/serialization-fixture.json" CopyToOutputDirectory="PreserveNewest" Link="serialization-fixture.json" />
     <None Include="../../docs/contracts/serialization-fixture.schema.json" CopyToOutputDirectory="PreserveNewest" Link="serialization-fixture.schema.json" />
     <None Include="../../docs/contracts/api-v1.openapi.json" CopyToOutputDirectory="PreserveNewest" Link="api-v1.openapi.json" />
+    <None Include="../../docs/contracts/tenant-v1.openapi.json" CopyToOutputDirectory="PreserveNewest" Link="tenant-v1.openapi.json" />
     <PackageReference Include="JsonSchema.Net" />
     <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" />
     <PackageReference Include="xunit.v3" />

@@ -4,6 +4,8 @@ Probe dùng [SDK sinh từ OpenAPI](../dotnet-sdk/Generated.cs) để gọi Ware
 
 ## Làm việc với Warehouse
 
+Để chạy ở chế độ tenant, đặt `SAPI_PROBE_TENANT_ID` thành tenant UUID rồi chạy `warehouse`. Dùng `tenant <uuid>` để chọn tenant khác và mở lượt đăng nhập mới. Lưu hoặc bỏ bản nháp trước khi chuyển. Khi khởi động lại, probe đọc vault DPAPI thuộc authority, client, tenant và subject đã chọn. `roles` đọc role reference khi phiên có scope `administration.read` và quyền `TenantAdministration:Manage`. `logout-all` thu hồi các phiên trong tenant hiện tại. Xem [hợp đồng tenant v1](../../docs/contracts/tenant-v1.md).
+
 Sau khi chuẩn bị host Development ở mục dưới, chạy client:
 
 ```powershell

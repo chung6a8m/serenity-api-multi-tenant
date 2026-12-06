@@ -21,7 +21,7 @@ try
 }
 catch (ArgumentException)
 {
-    Console.Error.WriteLine("Check the public client ID, scope list and native loopback callback settings.");
+    Console.Error.WriteLine("Check the public client ID, scope list, native loopback callback and tenant UUID settings.");
     return 2;
 }
 if (args[0] == "warehouse")
@@ -32,8 +32,11 @@ try
 {
     using var http = NativeAuthorization.CreateClient(authority);
     var initial = await NativeAuthorization.SignInAsync(http, clientProfile);
-    var session = new RefreshSession(initial, previous => NativeAuthorization.RotateAsync(http, clientProfile, previous, store: null));
-    using var transport = new ApiTransport(authority, session.GetAccessTokenAsync, TimeSpan.FromSeconds(10));
+    Task<TokenSet> Rotate(string previous) => NativeAuthorization.RotateAsync(http, clientProfile, previous, store: null);
+    using var tenant = clientProfile.TenantId.HasValue ? await TenantSession.OpenAsync(clientProfile, initial, Rotate) : null;
+    var session = tenant is null ? new RefreshSession(initial, Rotate) : null;
+    using var transport = new ApiTransport(authority, tenant is null ? session!.GetAccessTokenAsync : tenant.GetAccessTokenAsync,
+        TimeSpan.FromSeconds(10));
     var api = new ApiClient(transport);
 
     var isReader = args[0] == "reader";
@@ -41,8 +44,8 @@ try
     if (forceRefresh)
     {
         stage = "refresh";
-        var first = session.RefreshAccessTokenAsync();
-        var second = session.RefreshAccessTokenAsync();
+        var first = tenant is null ? session!.RefreshAccessTokenAsync() : tenant.RefreshAccessTokenAsync();
+        var second = tenant is null ? session!.RefreshAccessTokenAsync() : tenant.RefreshAccessTokenAsync();
         Require(string.Equals(await first, await second, StringComparison.Ordinal));
     }
 

@@ -43,6 +43,8 @@ public sealed class MeController(ISqlConnections connections, IPermissionService
 
         if (HttpContext.Features.Get<TenantContext>() is { } tenant)
         {
+            if (User.GetClaim(Claims.ClientId) is not { Length: > 0 } clientId)
+                return ApiBearer.InvalidTokenChallenge();
             var store = HttpContext.RequestServices.GetRequiredService<TenantAclStore>();
             TenantAclResult<string[]> snapshot;
             try
@@ -79,7 +81,7 @@ public sealed class MeController(ISqlConnections connections, IPermissionService
                         "ChangeTenantRolePermission", "ChangeTenantMemberPermission"]);
             }
             return new JsonResult(new TenantMeResponse(subject!, user.DisplayName, tenant.TenantId,
-                tenant.OrganizationId, visible, available.ToArray()), JSON.Defaults.Strict);
+                tenant.OrganizationId, clientId, visible, available.ToArray()), JSON.Defaults.Strict);
         }
 
         var (visiblePermissions, operations) = ApiOperationCapabilities.ForCaller(User, permissions);
@@ -88,6 +90,6 @@ public sealed class MeController(ISqlConnections connections, IPermissionService
     }
 
     private sealed record MeResponse(string Subject, string DisplayName, string[] Permissions, string[] Operations);
-    private sealed record TenantMeResponse(string Subject, string DisplayName, Guid TenantId, Guid OrganizationId,
+    private sealed record TenantMeResponse(string Subject, string DisplayName, Guid TenantId, Guid OrganizationId, string ClientId,
         string[] Permissions, string[] Operations);
 }
