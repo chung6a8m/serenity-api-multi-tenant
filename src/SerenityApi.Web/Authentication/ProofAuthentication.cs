@@ -10,6 +10,7 @@ using OpenIddict.Server;
 using OpenIddict.Validation;
 using OpenIddict.Validation.AspNetCore;
 using SerenityApi.Initialization;
+using SerenityApi.Multitenancy;
 using SerenityApi.Warehouse;
 using Serenity.Extensions;
 using static OpenIddict.Abstractions.OpenIddictConstants;
@@ -77,6 +78,7 @@ internal static class ProofAuthentication
         });
         services.AddScoped<IApiPrincipalAdapter, ApiPrincipalAdapter>();
         services.AddScoped<AccountSignInGate>();
+        services.AddScoped<TenantTokenAuthority>();
         services.AddScoped<AccountSecurityStore>();
         services.AddScoped<IAccountTokenRevoker, AccountTokenRevoker>();
         services.AddScoped<AccountTokenCleanup>();

@@ -499,7 +499,7 @@ public sealed partial class AuthenticationProofTests(AuthenticationFixture fixtu
         return fields;
     }
 
-    private static Task<HttpResponseMessage> SubmitLogin(HttpClient client, FixtureUser user, string returnUrl, string? csrf) =>
+    internal static Task<HttpResponseMessage> SubmitLogin(HttpClient client, FixtureUser user, string returnUrl, string? csrf) =>
         PostForm(client, LoginPath, new Dictionary<string, string>
         {
             ["Username"] = user.Username,

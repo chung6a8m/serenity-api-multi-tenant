@@ -1,6 +1,7 @@
 ﻿using System.Globalization;
 using System.Security.Claims;
 using OpenIddict.Abstractions;
+using SerenityApi.Multitenancy;
 using static OpenIddict.Abstractions.OpenIddictConstants;
 
 namespace SerenityApi.Authentication;
@@ -20,6 +21,8 @@ internal sealed class TokenFamily
     public required string ClientId { get; init; }
     public required string AuthorizationId { get; init; }
     public long? SecurityRevision { get; init; }
+    public Guid? TenantId { get; init; }
+    public string? TenantBinding { get; init; }
     public DateTimeOffset CreatedAt { get; init; }
     public DateTimeOffset? LastSeenAt { get; init; }
     public DateTimeOffset AbsoluteExpiresAt { get; init; }
@@ -39,9 +42,12 @@ internal sealed class TokenFamily
             return families.Where(_ => false);
 
         long? registrationGeneration = ManagedClientGuard.TryReadGeneration(principal, out var current) ? current : null;
+        var tenantBinding = principal.GetClaim(TenantTokenBinding.ClaimType);
+        var tenantId = TenantTokenBinding.TenantIdOf(tenantBinding);
         return families.Where(family => family.Id == id && family.Subject == subject &&
             family.ClientGeneration == registrationGeneration && family.ClientId == clientId &&
-            family.AuthorizationId == authorizationId && family.SecurityRevision == revision);
+            family.AuthorizationId == authorizationId && family.SecurityRevision == revision &&
+            family.TenantId == tenantId && family.TenantBinding == tenantBinding);
     }
 
     internal static bool TryGetGeneration(ClaimsPrincipal principal, out long generation) =>

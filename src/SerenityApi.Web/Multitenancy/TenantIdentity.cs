@@ -9,6 +9,24 @@ internal sealed record TenantContext(Guid TenantId, Guid OrganizationId, int Use
 
 internal sealed class TenantIdentity(ISqlConnections connections)
 {
+    internal const string Projection = """
+        SELECT t.TenantId, t.OrganizationId, t.ConnectionKey,
+               CONVERT(bigint, t.Version) AS TenantRevision,
+               CONVERT(bigint, o.Version) AS OrganizationRevision,
+               CONVERT(bigint, m.Version) AS MembershipRevision
+        """;
+    internal const string MembershipJoins = """
+        FROM dbo.Users AS u WITH (HOLDLOCK)
+        INNER JOIN platform.TenantMemberships AS m WITH (HOLDLOCK) ON m.UserId = u.UserId
+        INNER JOIN platform.Tenants AS t WITH (HOLDLOCK) ON t.TenantId = m.TenantId
+        INNER JOIN platform.Organizations AS o WITH (HOLDLOCK) ON o.OrganizationId = t.OrganizationId
+        """;
+    internal const string ActiveMembership = """
+        WHERE m.TenantId = @tenantId AND m.UserId = @userId AND m.IsActive = 1
+            AND t.State = 'ACTIVE' AND t.ConnectionKey IS NOT NULL AND o.State = 'ACTIVE'
+            AND u.IsActive = 1 AND u.SecurityRevision = @accountRevision
+        """;
+
     internal async Task<TenantContext?> SelectAsync(ClaimsPrincipal verifiedAccount, Guid tenantId,
         CancellationToken cancellationToken)
     {
@@ -18,25 +36,14 @@ internal sealed class TenantIdentity(ISqlConnections connections)
             return null;
 
         using var connection = connections.NewFor<UserRow>();
-        var row = (await SqlMapper.QueryAsync<Membership>(connection, """
-            SELECT t.TenantId, t.OrganizationId, t.ConnectionKey,
-                   CONVERT(bigint, t.Version) AS TenantRevision,
-                   CONVERT(bigint, o.Version) AS OrganizationRevision,
-                   CONVERT(bigint, m.Version) AS MembershipRevision
-            FROM platform.TenantMemberships AS m
-            INNER JOIN platform.Tenants AS t ON t.TenantId = m.TenantId
-            INNER JOIN platform.Organizations AS o ON o.OrganizationId = t.OrganizationId
-            INNER JOIN dbo.Users AS u ON u.UserId = m.UserId
-            WHERE m.TenantId = @tenantId AND m.UserId = @userId AND m.IsActive = 1
-                AND t.State = 'ACTIVE' AND t.ConnectionKey IS NOT NULL AND o.State = 'ACTIVE'
-                AND u.IsActive = 1 AND u.SecurityRevision = @accountRevision
-            """, new { tenantId, userId, accountRevision }, cancellationToken: cancellationToken)).SingleOrDefault();
+        var row = (await SqlMapper.QueryAsync<Membership>(connection,
+            Projection + "\n" + MembershipJoins + "\n" + ActiveMembership,
+            new { tenantId, userId, accountRevision }, cancellationToken: cancellationToken)).SingleOrDefault();
 
-        return row is null ? null : new(row.TenantId, row.OrganizationId, userId, row.ConnectionKey,
-            row.TenantRevision, row.OrganizationRevision, row.MembershipRevision);
+        return row?.ToContext(userId);
     }
 
-    private sealed class Membership
+    internal class Membership
     {
         public Guid TenantId { get; set; }
         public Guid OrganizationId { get; set; }
@@ -44,5 +51,8 @@ internal sealed class TenantIdentity(ISqlConnections connections)
         public long TenantRevision { get; set; }
         public long OrganizationRevision { get; set; }
         public long MembershipRevision { get; set; }
+
+        internal TenantContext ToContext(int userId) => new(TenantId, OrganizationId, userId, ConnectionKey,
+            TenantRevision, OrganizationRevision, MembershipRevision);
     }
 }

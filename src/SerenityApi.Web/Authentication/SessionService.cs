@@ -1,13 +1,17 @@
 ﻿using Microsoft.EntityFrameworkCore;
 
+using SerenityApi.Multitenancy;
+
 namespace SerenityApi.Authentication;
 
 public sealed class SessionService(AuthDbContext database, TimeProvider clock)
 {
-    internal Task<SessionInfo[]> ListAsync(string subject, long revision, Guid current, CancellationToken cancellationToken)
+    internal Task<SessionInfo[]> ListAsync(string subject, long revision, Guid current, Guid? tenantId,
+        CancellationToken cancellationToken)
     {
         var now = clock.GetUtcNow();
         var active = database.TokenFamilies.Where(family => family.Subject == subject && family.SecurityRevision == revision &&
+                family.TenantId == tenantId &&
                 family.RevokedAt == null && family.IdleExpiresAt > now && family.AbsoluteExpiresAt > now)
             .OrderByDescending(family => family.Id == current)
             .ThenByDescending(family => family.LastSeenAt ?? family.CreatedAt).ThenBy(family => family.Id)
@@ -16,9 +20,11 @@ public sealed class SessionService(AuthDbContext database, TimeProvider clock)
         return SecurityAuthorityUnavailableException.ReadAsync(() => active.ToArrayAsync(cancellationToken));
     }
 
-    internal async Task<bool> RevokeAsync(string subject, long revision, Guid id, CancellationToken cancellationToken)
+    internal async Task<bool> RevokeAsync(string subject, long revision, Guid id, Guid? tenantId,
+        CancellationToken cancellationToken)
     {
-        var target = database.TokenFamilies.Where(family => family.Id == id && family.Subject == subject);
+        var target = database.TokenFamilies.Where(family => family.Id == id && family.Subject == subject &&
+            family.TenantId == tenantId);
         var ownership = target.Where(family => family.SecurityRevision == null || family.SecurityRevision <= revision)
             .Select(family => new { family.BrowserLoginId, family.SecurityRevision, family.RevokedAt });
         var owned = await SecurityAuthorityUnavailableException.ReadAsync(() => ownership.SingleOrDefaultAsync(cancellationToken));
@@ -40,6 +46,25 @@ public sealed class SessionService(AuthDbContext database, TimeProvider clock)
 
         var now = clock.GetUtcNow();
         await target.Where(family => family.RevokedAt == null && family.SecurityRevision == revision)
+            .ExecuteUpdateAsync(setters => setters.SetProperty(family => family.RevokedAt, now), cancellationToken);
+        await transaction.CommitAsync(CancellationToken.None);
+        return true;
+    }
+
+    internal async Task<bool> RevokeTenantAsync(string subject, TenantContext tenant, CancellationToken cancellationToken)
+    {
+        await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
+        // Issuance holds a shared lock on this membership through family creation.
+        var changed = await database.Database.ExecuteSqlInterpolatedAsync($"""
+            UPDATE platform.TenantMemberships SET IsActive = IsActive
+            WHERE TenantId = {tenant.TenantId} AND UserId = {tenant.UserId} AND IsActive = 1
+                AND CONVERT(bigint, Version) = {tenant.MembershipRevision}
+            """, cancellationToken);
+        if (changed != 1)
+            return false;
+        var now = clock.GetUtcNow();
+        await database.TokenFamilies.Where(family => family.Subject == subject && family.TenantId == tenant.TenantId &&
+                family.RevokedAt == null)
             .ExecuteUpdateAsync(setters => setters.SetProperty(family => family.RevokedAt, now), cancellationToken);
         await transaction.CommitAsync(CancellationToken.None);
         return true;

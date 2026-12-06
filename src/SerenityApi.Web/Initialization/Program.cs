@@ -38,6 +38,7 @@ public partial class Program
         var builder = WebApplication.CreateBuilder(migrate || bootstrap ? args[1..] : reconcile || export ? args[(adoptLegacy ? 3 : 2)..] : args);
         DbProviderFactories.RegisterFactory("Microsoft.Data.SqlClient", SqlClientFactory.Instance);
         builder.Services.AddBootstrapServices(builder.Configuration);
+        var tenantMode = builder.Configuration.GetValue<bool>("MultiTenancy:Enabled");
         var proofEnabled = builder.Environment.IsDevelopment() &&
             builder.Configuration.GetValue<bool>("Authentication:EnableProofClient");
         var managedEnabled = builder.Configuration.GetValue<bool>("Authentication:EnableManagedHost");
@@ -47,9 +48,9 @@ public partial class Program
             ? ManagedAuthenticationKeys.Load(builder.Configuration.GetSection("Authentication:Keys")) : null;
         var managedClients = managedEnabled ? ManagedClientRegistration.ReadManifest(builder.Configuration) : null;
         var ingress = IngressForwarding.Read(builder.Configuration, managedEnabled);
-        var administrationEnabled = managedClients?.Values.Any(client => client.Enabled &&
+        var administrationEnabled = !tenantMode && managedClients?.Values.Any(client => client.Enabled &&
             client.AllowedScopes.Any(ProofAuthentication.IsAdministrationScope)) == true;
-        var administrationWritesEnabled = managedClients?.Values.Any(client => client.Enabled &&
+        var administrationWritesEnabled = !tenantMode && managedClients?.Values.Any(client => client.Enabled &&
             client.AllowedScopes.Contains(ProofAuthentication.AdministrationReadScope) &&
             client.AllowedScopes.Contains(ProofAuthentication.AdministrationWriteScope)) == true;
         if ((reconcile || bootstrap) && !managedEnabled)
@@ -117,6 +118,13 @@ public partial class Program
             app.UseApiHttpBoundary();
             app.Use(async (context, next) =>
             {
+                if (tenantMode && (context.Request.Path.StartsWithSegments("/api/v1/Warehouse") ||
+                    context.Request.Path.StartsWithSegments("/api/v1/Administration")))
+                {
+                    context.Response.StatusCode = StatusCodes.Status404NotFound;
+                    return;
+                }
+
                 if (!context.Request.IsHttps)
                 {
                     context.Response.StatusCode = StatusCodes.Status400BadRequest;

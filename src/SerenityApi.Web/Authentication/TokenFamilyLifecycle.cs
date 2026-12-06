@@ -3,13 +3,14 @@ using System.Security.Claims;
 using Microsoft.EntityFrameworkCore;
 using OpenIddict.Abstractions;
 using OpenIddict.Server;
+using SerenityApi.Multitenancy;
 using static OpenIddict.Abstractions.OpenIddictConstants;
 using static OpenIddict.Server.OpenIddictServerEvents;
 
 namespace SerenityApi.Authentication;
 
 internal sealed class TokenFamilyLifecycle(AuthDbContext database, TimeProvider clock, IServiceScopeFactory scopes,
-    IHttpContextAccessor http, ILogger<TokenFamilyLifecycle> logger) :
+    IHttpContextAccessor http, ILogger<TokenFamilyLifecycle> logger, TenantTokenAuthority tenants) :
     IOpenIddictServerHandler<ValidateTokenContext>,
     IOpenIddictServerHandler<ProcessSignInContext>,
     IOpenIddictServerHandler<ProcessErrorContext>
@@ -77,7 +78,7 @@ internal sealed class TokenFamilyLifecycle(AuthDbContext database, TimeProvider 
 
         var registry = Registry;
         var authorize = context.EndpointType == OpenIddictServerEndpointType.Authorization;
-        if (context.EndpointType != OpenIddictServerEndpointType.Token && (!authorize || registry is null))
+        if (context.EndpointType != OpenIddictServerEndpointType.Token && (!authorize || registry is null && !tenants.Enabled))
             return;
 
         var now = DateTimeOffset.FromUnixTimeSeconds(clock.GetUtcNow().ToUnixTimeSeconds());
@@ -92,6 +93,15 @@ internal sealed class TokenFamilyLifecycle(AuthDbContext database, TimeProvider 
                 return;
             }
             registrationGeneration = current.Generation;
+        }
+
+        TenantTokenBinding? binding = null;
+        if (tenants.Enabled &&
+            (binding = await tenants.ValidateAsync(principal, context.Request.ClientId, context.CancellationToken)) is null ||
+            !tenants.Enabled && principal.HasClaim(TenantTokenBinding.ClaimType))
+        {
+            context.Reject(authorize ? Errors.AccessDenied : Errors.InvalidGrant);
+            return;
         }
 
         if (authorize)
@@ -129,6 +139,8 @@ internal sealed class TokenFamilyLifecycle(AuthDbContext database, TimeProvider 
                 BrowserLoginId = login.Id,
                 Subject = subject,
                 SecurityRevision = revision,
+                TenantId = binding?.Context.TenantId,
+                TenantBinding = binding?.Value,
                 ClientId = clientId,
                 ClientGeneration = registrationGeneration,
                 AuthorizationId = principal.GetAuthorizationId() ?? throw new InvalidOperationException("Missing authorization."),

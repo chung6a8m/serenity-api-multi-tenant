@@ -4,6 +4,7 @@ using OpenIddict.Abstractions;
 using static OpenIddict.Abstractions.OpenIddictConstants;
 using OpenIddict.Validation.AspNetCore;
 using SerenityApi.Administration;
+using SerenityApi.Multitenancy;
 using System.Security.Claims;
 
 namespace SerenityApi.Authentication;
@@ -40,10 +41,16 @@ public sealed class MeController(ISqlConnections connections, IPermissionService
         if (user is not { IsActive: 1, DisplayName: not null } || user.SecurityRevision != revision)
             return ApiBearer.InvalidTokenChallenge();
 
+        if (HttpContext.Features.Get<TenantContext>() is { } tenant)
+            return new JsonResult(new TenantMeResponse(subject!, user.DisplayName, tenant.TenantId,
+                tenant.OrganizationId, [], ["GetMe", "ListSessions", "RevokeAllSessions", "RevokeSession"]), JSON.Defaults.Strict);
+
         var (visiblePermissions, operations) = ApiOperationCapabilities.ForCaller(User, permissions);
         var profile = new MeResponse(subject!, user.DisplayName, visiblePermissions, operations);
         return new JsonResult(profile, JSON.Defaults.Strict);
     }
 
     private sealed record MeResponse(string Subject, string DisplayName, string[] Permissions, string[] Operations);
+    private sealed record TenantMeResponse(string Subject, string DisplayName, Guid TenantId, Guid OrganizationId,
+        string[] Permissions, string[] Operations);
 }
