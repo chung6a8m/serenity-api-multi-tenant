@@ -9,10 +9,14 @@ internal sealed class TenantDatabaseException(string code, Exception? cause = nu
 
 internal sealed class TenantDatabaseMap(IConfiguration configuration)
 {
-    internal string Resolve(string key)
+    internal string Resolve(string key) => ResolveFrom("Databases", key);
+
+    internal string ResolveMigration(string key) => ResolveFrom("ProvisioningDatabases", key);
+
+    private string ResolveFrom(string section, string key)
     {
         if (!IsValidKey(key) ||
-            configuration.GetSection("MultiTenancy:Databases").GetChildren()
+            configuration.GetSection($"MultiTenancy:{section}").GetChildren()
                 .SingleOrDefault(entry => string.Equals(entry.Key, key, StringComparison.Ordinal))?.Value is not { } target)
             throw new TenantDatabaseException("TenantDatabaseMappingMissing");
         return Parse(target).ConnectionString;
@@ -25,8 +29,9 @@ internal sealed class TenantDatabaseMap(IConfiguration configuration)
     {
         try
         {
-            var parsed = new SqlConnectionStringBuilder(target);
+            var parsed = new SqlConnectionStringBuilder(target) { Enlist = false };
             if (string.IsNullOrWhiteSpace(parsed.DataSource) || string.IsNullOrWhiteSpace(parsed.InitialCatalog) ||
+                parsed.InitialCatalog.Length > 128 ||
                 parsed.AttachDBFilename.Length != 0 ||
                 new[] { "master", "model", "msdb", "tempdb" }.Contains(parsed.InitialCatalog.Trim(), StringComparer.OrdinalIgnoreCase))
                 throw new TenantDatabaseException("TenantDatabaseMappingInvalid");

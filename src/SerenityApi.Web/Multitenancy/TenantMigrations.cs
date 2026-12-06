@@ -25,7 +25,9 @@ internal static class TenantMigrations
             IF @result < 0 THROW 51110, 'Tenant migration lock unavailable.', 1;
 
             SELECT CASE WHEN OBJECT_ID(N'dbo.TenantDatabaseIdentity', N'U') IS NOT NULL THEN 1
-                WHEN EXISTS (SELECT 1 FROM sys.tables WHERE is_ms_shipped = 0) THEN -1 ELSE 0 END;
+                WHEN EXISTS (SELECT 1 FROM sys.tables WHERE is_ms_shipped = 0 AND
+                    (name <> 'VersionInfo' OR schema_id <> SCHEMA_ID('dbo'))) THEN -1
+                WHEN OBJECT_ID(N'dbo.VersionInfo', N'U') IS NOT NULL THEN 2 ELSE 0 END;
             """;
         switch ((int)(await command.ExecuteScalarAsync(cancellationToken))!)
         {
@@ -34,6 +36,11 @@ internal static class TenantMigrations
                 break;
             case -1:
                 throw new TenantDatabaseException("TenantDatabaseNotEmpty");
+            case 2:
+                command.CommandText = "SELECT COUNT_BIG(*) FROM dbo.VersionInfo";
+                if (await command.ExecuteScalarAsync(cancellationToken) is not 0L)
+                    throw new TenantDatabaseException("TenantDatabaseIdentityMissing");
+                break;
         }
 
         using var services = new ServiceCollection()
