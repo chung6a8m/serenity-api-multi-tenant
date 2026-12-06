@@ -64,7 +64,7 @@ public partial class Program
         if ((reconcile || bootstrap) && !managedEnabled)
             throw new InvalidOperationException("This operator command requires the managed host profile.");
         var authenticationEnabled = proofEnabled || managedEnabled;
-        if (export && !proofEnabled)
+        if (export && (!proofEnabled || tenantMode))
             throw new InvalidOperationException("OpenAPI export requires the Development authentication proof profile.");
         if (authenticationEnabled)
         {
@@ -218,7 +218,7 @@ public partial class Program
             }).ShortCircuit();
             app.MapControllers();
         }
-        if (proofEnabled)
+        if (proofEnabled && !tenantMode)
         {
             app.MapGet("/openapi/warehouse-proof.json", () => Results.Stream(
                 typeof(Program).Assembly.GetManifestResourceStream("WarehouseProof.OpenApi")!, "application/json"));
