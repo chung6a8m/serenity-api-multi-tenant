@@ -30,6 +30,7 @@ internal static class BootstrapServices
         services.Configure<UserEntityOptions>(options => options.RowType = typeof(UserRow));
         services.Configure<ConnectionStringOptions>(configuration.GetSection("ConnectionStrings"));
         services.AddSingleton<TenantIdentity>();
+        services.AddSingleton(new TenantMode(configuration.GetValue<bool>("MultiTenancy:Enabled")));
         services.AddOptions<WarehouseRequestLimits>()
             .BindConfiguration("Warehouse")
             .Validate(limits => limits.MaxJsonBodyBytes is > 0 and <= 65536,

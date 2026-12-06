@@ -3,10 +3,13 @@ using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Cors;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Http.Extensions;
 using OpenIddict.Abstractions;
 using OpenIddict.Server.AspNetCore;
+using SerenityApi.Multitenancy;
 using System.Security.Claims;
+using System.Security.Cryptography;
 using System.Text.Encodings.Web;
 using static OpenIddict.Abstractions.OpenIddictConstants;
 
@@ -22,6 +25,11 @@ public sealed class AuthorizationController(
 {
     private const string CookieScheme = CookieAuthenticationDefaults.AuthenticationScheme;
     private const string ServerScheme = OpenIddictServerAspNetCoreDefaults.AuthenticationScheme;
+    private const string TenantConsentField = "tenant_consent";
+
+    private TenantTokenAuthority TenantAuthority => HttpContext.RequestServices.GetRequiredService<TenantTokenAuthority>();
+    private ITimeLimitedDataProtector TenantConsentProtector => HttpContext.RequestServices
+        .GetRequiredService<IDataProtectionProvider>().CreateProtector("SerenityApi.TenantConsent.v1").ToTimeLimitedDataProtector();
 
     [HttpGet("/connect/authorize")]
     [HttpPost("/connect/authorize")]
@@ -59,6 +67,22 @@ public sealed class AuthorizationController(
         if (request.HasPromptValue(PromptValues.None))
             return ProtocolError(Errors.ConsentRequired);
 
+        TenantTokenBinding? tenant = null;
+        string? tenantConsent = null;
+        if (TenantAuthority.Enabled)
+        {
+            if (!Guid.TryParseExact(request.GetParameter(TenantTokenAuthority.TenantParameter).ToString(), "D", out var tenantId) ||
+                await TenantAuthority.SelectAsync(currentUser, tenantId, request.ClientId, cancellationToken) is not { } selected)
+                return ProtocolError(Errors.AccessDenied);
+
+            tenant = selected;
+            var consentScope = $"{login.Id:D}|{subject}|{request.ClientId}|{tenant.Value}";
+            if (HttpMethods.IsGet(Request.Method))
+                tenantConsent = TenantConsentProtector.Protect(consentScope, TimeSpan.FromMinutes(10));
+            else if (!MatchesTenantConsent(request.GetParameter(TenantConsentField).ToString(), consentScope))
+                return ProtocolError(Errors.AccessDenied);
+        }
+
         if (HttpMethods.IsGet(Request.Method))
         {
             var client = await applications.FindByClientIdAsync(request.ClientId!, cancellationToken);
@@ -77,7 +101,7 @@ public sealed class AuthorizationController(
             }
 
             var displayName = await applications.GetDisplayNameAsync(client, cancellationToken) ?? request.ClientId!;
-            return ConsentPage(displayName, currentUser.Identity!.Name!, request, new Uri(redirectUri));
+            return ConsentPage(displayName, currentUser.Identity!.Name!, request, new Uri(redirectUri), tenant, tenantConsent);
         }
 
         if (!string.Equals(decision, "Allow", StringComparison.Ordinal))
@@ -86,6 +110,7 @@ public sealed class AuthorizationController(
         var identity = new ClaimsIdentity(ServerScheme);
         identity.SetClaim(Claims.Subject, subject);
         AccountRevision.Attach(identity, revision);
+        tenant?.Attach(identity);
         if (ManagedClientGuard.AuthorizationSnapshot(HttpContext) is { } registration)
             ManagedClientGuard.Bind(identity, registration);
         login.Attach(identity);
@@ -107,6 +132,8 @@ public sealed class AuthorizationController(
             ?? throw new InvalidOperationException("The token request was not validated by OpenIddict.");
         if (!request.IsAuthorizationCodeGrantType() && !request.IsRefreshTokenGrantType())
             return ProtocolError(Errors.UnsupportedGrantType);
+        if (TenantAuthority.Enabled && request.HasParameter(TenantTokenAuthority.TenantParameter))
+            return ProtocolError(Errors.InvalidRequest);
 
         var code = await HttpContext.AuthenticateAsync(ServerScheme);
         if (!code.Succeeded || code.Principal is null ||
@@ -121,7 +148,22 @@ public sealed class AuthorizationController(
     private string AuthorizationUrl() =>
         Request.PathBase.Add(Request.Path).ToUriComponent() + Request.QueryString.ToUriComponent();
 
-    private ContentResult ConsentPage(string client, string username, OpenIddictRequest request, Uri redirectUri)
+    private bool MatchesTenantConsent(string? protectedValue, string expected)
+    {
+        if (string.IsNullOrEmpty(protectedValue))
+            return false;
+        try
+        {
+            return string.Equals(TenantConsentProtector.Unprotect(protectedValue), expected, StringComparison.Ordinal);
+        }
+        catch (CryptographicException)
+        {
+            return false;
+        }
+    }
+
+    private ContentResult ConsentPage(string client, string username, OpenIddictRequest request, Uri redirectUri,
+        TenantTokenBinding? tenant, string? tenantConsent)
     {
         var formAction = HtmlEncoder.Default.Encode(Request.PathBase.Add(Request.Path).ToUriComponent());
         var encodedClient = HtmlEncoder.Default.Encode(client);
@@ -132,12 +174,18 @@ public sealed class AuthorizationController(
             : $"requests access to {encodedScopes}.";
         var token = AuthenticationHtml.AntiforgeryInput(antiforgery, HttpContext);
         var protocolFields = AuthorizationFormFields(request);
+        var tenantFields = tenant is null ? "" : $"""
+            <p>Tenant {tenant.Context.TenantId:D}</p>
+            {AuthenticationHtml.HiddenInput(TenantTokenAuthority.TenantParameter, tenant.Context.TenantId.ToString("D"))}
+            {AuthenticationHtml.HiddenInput(TenantConsentField, tenantConsent!)}
+            """;
         return AuthenticationHtml.Page(Response, "Authorize access", $"""
             <p>Signed in as <strong>{encodedUsername}</strong>.</p>
             <p><strong>{encodedClient}</strong> {accessRequest}</p>
             <form action="{formAction}" method="post">
               {token}
               {protocolFields}
+              {tenantFields}
               <button type="submit" name="Decision" value="Allow">Allow</button>
               <button type="submit" name="Decision" value="Deny">Deny</button>
             </form>

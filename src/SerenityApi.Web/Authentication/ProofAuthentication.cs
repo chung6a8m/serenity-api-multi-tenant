@@ -10,6 +10,7 @@ using OpenIddict.Server;
 using OpenIddict.Validation;
 using OpenIddict.Validation.AspNetCore;
 using SerenityApi.Initialization;
+using SerenityApi.Multitenancy;
 using SerenityApi.Warehouse;
 using Serenity.Extensions;
 using static OpenIddict.Abstractions.OpenIddictConstants;
@@ -42,6 +43,8 @@ internal static class ProofAuthentication
     internal static void AddProofAuthentication(this IServiceCollection services, ManagedAuthenticationKeys? managedKeys = null,
         bool enableProofClient = true, IReadOnlyDictionary<string, ManagedClientRegistration>? managedClients = null)
     {
+        services.TryAddSingleton(provider =>
+            new TenantMode(provider.GetRequiredService<IConfiguration>().GetValue<bool>("MultiTenancy:Enabled")));
         managedKeys?.RegisterDataProtection(services);
         if (!enableProofClient)
         {
@@ -77,6 +80,7 @@ internal static class ProofAuthentication
         });
         services.AddScoped<IApiPrincipalAdapter, ApiPrincipalAdapter>();
         services.AddScoped<AccountSignInGate>();
+        services.AddScoped<TenantTokenAuthority>();
         services.AddScoped<AccountSecurityStore>();
         services.AddScoped<IAccountTokenRevoker, AccountTokenRevoker>();
         services.AddScoped<AccountTokenCleanup>();

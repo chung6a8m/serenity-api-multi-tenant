@@ -25,6 +25,8 @@ public sealed class AuthDbContext(DbContextOptions<AuthDbContext> options) : DbC
         family.Property(item => item.Subject).HasMaxLength(50);
         family.Property(item => item.ClientId).HasMaxLength(100);
         family.Property(item => item.AuthorizationId).HasMaxLength(100);
+        family.Property(item => item.TenantBinding).HasMaxLength(128).UseCollation("Latin1_General_100_BIN2");
+        family.HasIndex(item => new { item.Subject, item.TenantId, item.SecurityRevision });
         family.HasIndex(item => new { item.BrowserLoginId, item.ClientId });
         family.HasIndex(item => new { item.ClientId, item.RevokedAt });
         family.HasIndex(item => new { item.Subject, item.SecurityRevision });

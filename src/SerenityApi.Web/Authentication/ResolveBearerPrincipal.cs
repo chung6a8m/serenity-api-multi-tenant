@@ -3,11 +3,12 @@ using static OpenIddict.Abstractions.OpenIddictConstants;
 using Microsoft.EntityFrameworkCore;
 using OpenIddict.Abstractions;
 using System.Security.Claims;
+using SerenityApi.Multitenancy;
 
 namespace SerenityApi.Authentication;
 
 internal sealed class ResolveBearerPrincipal(IApiPrincipalAdapter adapter, AccountSecurityStore accountSecurity,
-    IHttpContextAccessor httpContext, AuthDbContext database, TimeProvider clock)
+    IHttpContextAccessor httpContext, AuthDbContext database, TimeProvider clock, TenantTokenAuthority tenants)
     : IOpenIddictValidationHandler<OpenIddictValidationEvents.ProcessAuthenticationContext>
 {
     public async ValueTask HandleAsync(OpenIddictValidationEvents.ProcessAuthenticationContext context)
@@ -51,12 +52,25 @@ internal sealed class ResolveBearerPrincipal(IApiPrincipalAdapter adapter, Accou
             return;
         }
 
+        TenantTokenBinding? binding = null;
+        if (tenants.Enabled && (binding = await tenants.ValidateAsync(validated, clientId, cancellationToken)) is null ||
+            !tenants.Enabled && validated.HasClaim(TenantTokenBinding.ClaimType))
+        {
+            context.Reject(error: Errors.InvalidToken);
+            return;
+        }
+
         var identity = (ClaimsIdentity)resolved.Identity!;
         AccountRevision.Attach(identity, revision);
         identity.SetClaim(TokenFamily.IdClaim, validated.GetClaim(TokenFamily.IdClaim));
         identity.SetClaim(Claims.ClientId, clientId);
         if (registration is not null)
             ManagedClientGuard.Bind(identity, registration);
+        if (binding is not null && http is not null)
+        {
+            binding.Attach(identity);
+            http.Features.Set(binding.Context);
+        }
         context.AccessTokenPrincipal = resolved;
     }
 }

@@ -332,6 +332,14 @@ namespace SerenityApi.Authentication.Migrations
                         .HasMaxLength(50)
                         .HasColumnType("nvarchar(50)");
 
+                    b.Property<string>("TenantBinding")
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<Guid?>("TenantId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.HasKey("Id");
 
                     b.HasIndex("BrowserLoginId", "ClientId");
@@ -342,6 +350,8 @@ namespace SerenityApi.Authentication.Migrations
 
                     b.HasIndex("CleanupAttempts", "RevokedAt", "Id")
                         .HasFilter("[RevokedAt] IS NOT NULL AND [CleanupCompletedAt] IS NULL");
+
+                    b.HasIndex("Subject", "TenantId", "SecurityRevision");
 
                     b.ToTable("TokenFamilies", "auth");
                 });

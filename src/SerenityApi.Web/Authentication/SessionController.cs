@@ -1,6 +1,7 @@
 ﻿using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Cors;
 using OpenIddict.Validation.AspNetCore;
+using SerenityApi.Multitenancy;
 using System.Security.Claims;
 using System.Text.Json;
 
@@ -20,7 +21,8 @@ public sealed class SessionController(SessionService sessions, AccountSecuritySt
             !Guid.TryParseExact(User.FindFirstValue(TokenFamily.IdClaim), "D", out var current))
             return ApiBearer.InvalidTokenChallenge();
 
-        return StrictJson(new { Entities = await sessions.ListAsync(subject, revision, current, cancellationToken) },
+        return StrictJson(new { Entities = await sessions.ListAsync(subject, revision, current,
+            HttpContext.Features.Get<TenantContext>()?.TenantId, cancellationToken) },
             StatusCodes.Status200OK);
     }
 
@@ -34,7 +36,8 @@ public sealed class SessionController(SessionService sessions, AccountSecuritySt
         if (await ReadRequestAsync<RevokeSessionRequest>(cancellationToken) is not { } request ||
             request.SessionId == Guid.Empty)
             return InvalidRequest();
-        if (!await sessions.RevokeAsync(subject, revision, request.SessionId, cancellationToken))
+        if (!await sessions.RevokeAsync(subject, revision, request.SessionId,
+            HttpContext.Features.Get<TenantContext>()?.TenantId, cancellationToken))
             return Error(StatusCodes.Status404NotFound, "EntityNotFound", "The session was not found.");
 
         return StrictJson(new ServiceResponse(), StatusCodes.Status200OK);
@@ -49,7 +52,10 @@ public sealed class SessionController(SessionService sessions, AccountSecuritySt
             return StatusCode(StatusCodes.Status415UnsupportedMediaType);
         if (await ReadRequestAsync<RevokeAllSessionsRequest>(cancellationToken) is null)
             return InvalidRequest();
-        if (accountSecurity.RevokeAll(userId, revision) is null)
+        var revoked = HttpContext.Features.Get<TenantContext>() is { } tenant
+            ? await sessions.RevokeTenantAsync(subject, tenant, cancellationToken)
+            : accountSecurity.RevokeAll(userId, revision) is not null;
+        if (!revoked)
             return ApiBearer.InvalidTokenChallenge();
 
         return StrictJson(new ServiceResponse(), StatusCodes.Status200OK);
