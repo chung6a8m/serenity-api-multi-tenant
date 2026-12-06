@@ -12,6 +12,8 @@ Source của lượt MT-08 là `3a0e8ee98e84484377b80a7c9be53fcc264025ef`. Chên
 
 Hồ sơ ngày 2026-12-06 đối chiếu bằng chứng chặng 1–5 trên staging laptop và giữ quyết định **NO-GO**. [Hồ sơ GO/NO-GO](../evidence/production-stage5/closeout.md)
 
+[Kế hoạch staging đích](../superpowers/plans/2026-12-06-target-staging-verification.md) và [biên bản bước 0–1](../evidence/target-staging-step01/closeout.md) ghi kết quả Local Verified trên laptop và các đầu vào còn bị chặn ở staging đích.
+
 ## Kết quả theo increment
 
 | Increment | Bằng chứng | Phạm vi đã chốt |
