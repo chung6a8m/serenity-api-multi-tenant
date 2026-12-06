@@ -54,6 +54,13 @@ kiểm chứng tích hợp CI thuộc các mốc tiếp theo.
 | MT-ACL-01/03/04/05 | **LOCAL_VERIFIED** | Admin và thành viên bị scope theo tenant; quyền được cấp/thu hồi quan sát qua cache đã làm nóng. Lookup, reference, tree, revision conflict và audit được thử trên SQL thật. [MT-04A](../evidence/MT-04A/closeout.md) · [MT-04B](../evidence/MT-04B/closeout.md) |
 | MT-ACL-02 | **PARTIAL_LOCAL_VERIFIED** | Super-admin global không có bypass tenant ACL. Warehouse HTTP tenant còn đóng; test data-plane thuộc MT-05. [MT-04A](../evidence/MT-04A/closeout.md) |
 
+## Bằng chứng local MT-05A
+
+| ID | Trạng thái | Tình huống đã kiểm chứng |
+| --- | --- | --- |
+| MT-DATA-01 | **LOCAL_VERIFIED** | List, Retrieve và Lookup qua HTTP trả dữ liệu A/B đúng bearer khi Warehouse ID/code trùng. Header và ID do client cung cấp không đổi catalog. Owner scope áp dụng cùng bộ lọc. [MT-05A](../evidence/MT-05A/closeout.md) |
+| MT-ACL-02, MT-DB-01/02 | **LOCAL_VERIFIED** | Warehouse từ chối global super-admin thiếu tenant grant. Mapping sai giữa A/B trả 503, tenant A vẫn đọc được. [MT-05A](../evidence/MT-05A/closeout.md) |
+
 ## Trạng thái acceptance sau MT-01A (2026-12-06)
 
 MT-01A chỉ kiểm chứng **schema Control Plane trên SQL Server thật** tại PR HEAD `4f5925b9`, merge `fffab2f8`. [Hồ sơ closeout](../evidence/MT-01A/closeout.md).

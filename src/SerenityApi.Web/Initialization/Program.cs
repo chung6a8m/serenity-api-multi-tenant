@@ -126,8 +126,7 @@ public partial class Program
             app.UseApiHttpBoundary();
             app.Use(async (context, next) =>
             {
-                if (tenantMode && (context.Request.Path.StartsWithSegments("/api/v1/Warehouse") ||
-                    context.Request.Path.StartsWithSegments("/api/v1/Administration")))
+                if (tenantMode && context.Request.Path.StartsWithSegments("/api/v1/Administration"))
                 {
                     context.Response.StatusCode = StatusCodes.Status404NotFound;
                     return;

@@ -1,6 +1,8 @@
 ﻿using System.Security.Claims;
 using SerenityApi.Administration;
 using SerenityApi.Authentication;
+using SerenityApi.Multitenancy;
+using SerenityApi.Warehouse;
 
 namespace SerenityApi.AppServices;
 
@@ -10,12 +12,25 @@ public class PermissionService(ITwoLevelCache cache,
     IUserAccessor userAccessor,
     IRolePermissionService rolePermissions,
     IHttpContextItemsAccessor? httpContextItemsAccessor = null,
-    IOptions<PermissionServiceOptions>? options = null) :
+    IOptions<PermissionServiceOptions>? options = null,
+    IHttpContextAccessor? httpContextAccessor = null,
+    IServiceProvider? services = null) :
     BasePermissionService<UserPermissionRow, UserRoleRow>(cache, sqlConnections, typeSource,
         userAccessor, rolePermissions, httpContextItemsAccessor, options)
 {
     // the super admins come from the PermissionService:SuperAdmins setting, "admin" by default
     private readonly PermissionGeneration generation = new(sqlConnections, httpContextItemsAccessor);
+    private readonly IUserAccessor currentUser = userAccessor;
+    private readonly bool tenantMode = services?.GetService<TenantMode>()?.Enabled == true;
+
+    protected override bool HasPermissionKey(string permission)
+    {
+        if (tenantMode && TenantPermissions.Delegable.Contains(permission, StringComparer.OrdinalIgnoreCase))
+            return httpContextAccessor?.HttpContext?.Features.Get<TenantWarehouseGrants>() is { } grants &&
+                ReferenceEquals(grants.Principal, currentUser.User) && grants.Permissions.Contains(permission, StringComparer.Ordinal);
+
+        return base.HasPermissionKey(permission);
+    }
 
     protected override string GetUserPermissionsCacheKey(ClaimsPrincipal user) =>
         generation.CacheKey(base.GetUserPermissionsCacheKey(user));
