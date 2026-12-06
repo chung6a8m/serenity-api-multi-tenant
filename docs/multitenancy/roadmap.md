@@ -5,7 +5,7 @@
 | ID | Mục tiêu & phạm vi chính | Phụ thuộc | Trạng thái |
 | --- | --- | --- | --- |
 | **MT-00** | Import **412/412 tệp** byte-identical; provenance, ADR, roadmap và acceptance | Không | **BASELINE_IMPORTED**; thiết kế kiểm chứng qua source |
-| **MT-01A** | Control Plane schema: System/Organizations/Tenants/DB key, state+revision, migrations, uniqueness/FKs, synthetic seed | MT-00 | **MERGED / PR_HEAD_CI_VERIFIED / MAIN_CI_PENDING** · [closeout](../evidence/MT-01A/closeout.md) |
+| **MT-01A** | Control Plane schema: System/Organizations/Tenants/DB key, state+revision, migrations, uniqueness/FKs, synthetic seed | MT-00 | **CLOSED / MAIN_CI_VERIFIED** · [closeout](../evidence/MT-01A/closeout.md) |
 | **MT-01B** | Registry service/operations: idempotent create, suspend, audit; không expose secret; không mở tenant data API | 01A | NOT_STARTED |
 | **MT-02A** | Tenant identity selection + active membership; spike ánh xạ global `UserRow`/Serene roles; fail-closed principal/context | 01B | NOT_STARTED |
 | **MT-02B** | OIDC code/PKCE, token family tenant binding, refresh/revoke/revision, `/me`, managed-client scope | 02A | NOT_STARTED |

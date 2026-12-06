@@ -11,11 +11,11 @@
 
 ## Evidence state
 
-**MERGED / PR_HEAD_CI_VERIFIED / MAIN_CI_PENDING** (2026-12-06).
+**CLOSED / MAIN_CI_VERIFIED** (2026-12-06).
 
 - PR [#1](https://github.com/chung6a8m/serenity-api-multi-tenant/pull/1), final PR HEAD `4f5925b9b7aac51a0f66194427a3e15c58f51380`; merged into main as `fffab2f8fccd2c34ef760589a53eac41733f1cc8`.
 - Final-PR-HEAD [CI #47623348943](https://github.com/chung6a8m/serenity-api-multi-tenant/actions/runs/47623348943): SUCCESS; .NET SDK 35/35, TypeScript SDK 30/30, SQL integration 310 PASS, 1 explicitly filtered SKIP, 0 FAIL (311 cases). Artifacts: `sapi-bootstrap`, `sapi-host`.
-- Main post-merge [CI #47624847217](https://github.com/chung6a8m/serenity-api-multi-tenant/actions/runs/47624847217) at `fffab2f8`: **IN_PROGRESS / MAIN_CI_PENDING**. A pending run is **not** a pass.
+- Main post-merge [CI #47624847217](https://github.com/chung6a8m/serenity-api-multi-tenant/actions/runs/47624847217) at `fffab2f8`: **SUCCESS / MAIN_CI_VERIFIED**; SQL 310 PASS / 1 explicit SKIP / 0 FAIL, SDK .NET 35/35 và TypeScript 30/30; artifacts `sapi-bootstrap`, `sapi-host`.
 - Acceptance: MT-CP-01 schema slice verified; end-to-end CP-01 remains partial; MT-CP-02 through CP-04 and all tenant auth/DB/ACL/data/SDK/ops cases remain NOT_VERIFIED as applicable.
 - This uses disposable synthetic SQL catalogs; does not establish tenant-bound authentication, provisioning or isolation across tenant DBs. See [closeout](closeout.md).
 

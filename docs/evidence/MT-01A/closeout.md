@@ -2,7 +2,7 @@
 
 **Date:** 2026-12-06
 **Repository:** [chung6a8m/serenity-api-multi-tenant](https://github.com/chung6a8m/serenity-api-multi-tenant)
-**Status:** **MERGED / PR_HEAD_CI_VERIFIED / MAIN_CI_PENDING**
+**Status:** **CLOSED / MAIN_CI_VERIFIED**
 
 ## Delivery and provenance
 
@@ -21,9 +21,9 @@
 | SDK regression | Same workflow | .NET 35/35; TypeScript 30/30 |
 | SQL integration | Same workflow | 310 PASS / 1 explicit SKIP / 0 FAIL (311 total) |
 | Workflow artifacts | Same workflow | `sapi-bootstrap`, `sapi-host` |
-| Main after merge | [Run #47624847217](https://github.com/chung6a8m/serenity-api-multi-tenant/actions/runs/47624847217) at `fffab2f8` | **IN_PROGRESS / MAIN_CI_PENDING** |
+| Main after merge | [Run #47624847217](https://github.com/chung6a8m/serenity-api-multi-tenant/actions/runs/47624847217) at `fffab2f8` | **SUCCESS / MAIN_CI_VERIFIED** |
 
-The explicitly filtered skip is `RefreshLifecycleTests.RestoredSnapshotRequiresOfflineInvalidationBeforeReopeningTraffic`. It is **not** counted as PASS. CI success is a claim about the tested Control Plane schema and preexisting baseline, **not** a claim of end-to-end multi-tenant security. Post-merge CI status should be updated from the linked run, never guessed.
+The explicitly filtered skip is `RefreshLifecycleTests.RestoredSnapshotRequiresOfflineInvalidationBeforeReopeningTraffic`. It is **not** counted as PASS. CI success is a claim about the tested Control Plane schema and preexisting baseline, **not** a claim of end-to-end multi-tenant security. Post-merge main run was verified as SUCCESS on the exact merge SHA, with SQL 310 passed / 1 explicitly skipped / 0 failed and both artifacts (`sapi-bootstrap`, `sapi-host`) present.
 
 ## Findings closed
 
