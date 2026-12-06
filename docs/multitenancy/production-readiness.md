@@ -16,6 +16,8 @@ Hồ sơ ngày 2026-12-06 đối chiếu bằng chứng chặng 1–5 trên stag
 
 [Biên bản bước 4](../evidence/target-staging-step04/closeout.md) ghi kết quả **LOCAL_VERIFIED** trên laptop cho restore Control Plane/catalog A, cutover và rollback trước/sau lần ghi đầu tiên. Staging đích vẫn **BLOCKED** cho đến khi có dữ liệu đại diện đã duyệt, quyền kho backup và mục tiêu RPO/RTO, cùng cửa sổ cutover.
 
+[Hồ sơ GO/NO-GO staging đích ngày 2026-12-07](../evidence/target-staging-step05/closeout.md) tổng hợp bằng chứng bước 0–4 và điều kiện còn mở. **Staging đích BLOCKED. Production NO-GO.**
+
 ## Kết quả theo increment
 
 | Increment | Bằng chứng | Phạm vi đã chốt |
