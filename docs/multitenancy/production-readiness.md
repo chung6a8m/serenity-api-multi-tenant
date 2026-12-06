@@ -10,6 +10,8 @@
 
 Source của lượt MT-08 là `3a0e8ee98e84484377b80a7c9be53fcc264025ef`. Chênh lệch từ source đó đến main được nghiệm thu chỉ gồm closeout MT-08, acceptance và roadmap. Receipt hiện có dùng Windows, bản publish Release, một Control Plane và hai catalog tenant trên SQL Server Developer 2017. Dữ liệu Warehouse có cùng ID và Code ở cả hai catalog. Suite SQL ghi **337 pass, 0 fail, 1 explicit skip**. Cả ba process proof đạt, gồm tenant A/B trên Chrome và native, hồi quy xác thực baseline, và hồi quy Warehouse baseline. OpenAPI legacy và tenant cùng các SDK generated khớp snapshot. Lượt chốt này đối chiếu receipt hiện có, không chạy lại suite. [Closeout MT-08](../evidence/MT-08/closeout.md) · [Lệnh tái lập](verification-handoff.md)
 
+Hồ sơ ngày 2026-12-06 đối chiếu bằng chứng chặng 1–5 trên staging laptop và giữ quyết định **NO-GO**. [Hồ sơ GO/NO-GO](../evidence/production-stage5/closeout.md)
+
 ## Kết quả theo increment
 
 | Increment | Bằng chứng | Phạm vi đã chốt |
