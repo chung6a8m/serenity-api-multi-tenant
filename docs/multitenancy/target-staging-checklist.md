@@ -1,0 +1,21 @@
+﻿# Checklist tối thiểu để mở khóa staging đích
+
+Cơ sở là `main` tại `8721acc7cfd0dc1ebd7367a53d277624119f067d`. Phạm vi kiểm chứng gồm một managed host, một Control Plane và hai catalog SQL Server A/B, với auth, web/native và Warehouse. **Staging đích hiện BLOCKED. Production giữ NO-GO và chưa mở traffic.** [Hồ sơ GO/NO-GO bước 5](../evidence/target-staging-step05/closeout.md) · [Kế hoạch kiểm chứng staging đích](../superpowers/plans/2026-12-06-target-staging-verification.md)
+
+## Bạn cần cung cấp hoặc xác nhận
+
+- [ ] **SQL Server.** Host/instance và cổng, phiên bản/edition, cách kết nối từ host staging, tên Control Plane và hai catalog A/B. Cung cấp danh tính hoặc tham chiếu secret riêng cho runtime Control Plane, runtime A, runtime B, migration/provisioning và backup/restore. Chỉ định danh tính operator/verifier riêng cho `inspect`/`restore`. Xác nhận quyền chạy migration, thử chứng cứ quyền âm tính và ngắt kết nối Control Plane hoặc B riêng trên fixture. [Vòng đời tenant và quyền phục hồi](tenant-lifecycle.md)
+- [ ] **Ingress và client.** Host/OS staging và cách truy cập để deploy, hostname HTTPS, upstream, chuỗi TLS/SAN, issuer, nguồn đồng bộ giờ và trusted proxy peer/hop. Cung cấp host/origin được phép, client ID và callback web/native của staging, phiên bản client dự kiến, tham chiếu khóa ký/mã hóa và vị trí DP key ring. Xác nhận quyền đóng/mở route staging, điểm probe độc lập và nơi đọc bộ đếm forward. [Cấu hình triển khai](../operations/deployment-and-upgrades.md) · [Managed clients](../operations/managed-clients.md)
+- [ ] **Kênh cảnh báo thật.** Chọn kênh nhận và người ACK, có thể là chính bạn. Cung cấp collector/rule/router dự kiến, route riêng gắn nhãn staging, quyền cấu hình và tham chiếu credential gửi. Chốt nơi lưu ACK, thời hạn phát hiện/ACK và cách xử lý khi quá hạn. Dùng thử sáu nhóm tín hiệu theo bước 3, gồm Warehouse fence pending. [Receipt cần thu ở bước 3](../evidence/target-staging-step03/closeout.md#các-kiểm-chứng-còn-blocked)
+- [ ] **Kho backup và restore.** Cung cấp đường dẫn hoặc URI mà danh tính thực thi SQL dùng được, quyền ghi cho backup, quyền đọc chuỗi backup cho restore, nơi restore Control Plane offline và catalog A riêng. Chọn retention, nguồn đọc khóa/key ring, nơi lưu ledger độc lập ngoài Control Plane và mục tiêu RPO/RTO cho từng lượt. Có thể cấp kho trống để tạo backup từ fixture staging. [Runbook recovery](../operations/sapi-04a-recovery.md)
+- [ ] **Dữ liệu đại diện và cửa sổ thử.** Chọn bộ dữ liệu đã khử định danh hoặc duyệt cấu hình dữ liệu tổng hợp. Cung cấp phạm vi pilot, mapping legacy → Organization/Tenant, các bảng/quan hệ và mapping account/owner, phiên bản schema cũ và quy mô/phân bố A/B. Fixture cần ID/Code Warehouse trùng giữa A/B với marker khác, trạng thái quyền khác nhau và ca thay đổi sau watermark. Chốt tỷ lệ đọc/ghi, throughput và peak/soak, ngân sách p95/p99 và lỗi, cửa sổ cutover và mốc buộc dừng. Nếu pilot có file/upload/export hoặc business queue, ghi rõ để bổ sung MT-DATA-04. [Bằng chứng và giới hạn bước 4](../evidence/target-staging-step04/closeout.md)
+
+Điền tên, vị trí và tham chiếu tới kho bí mật. Cấp credential, webhook và khóa qua cơ chế bí mật của staging, ngoài Git và hồ sơ evidence.
+
+## Thứ tự mở khóa cho một người
+
+1. **Bắt đầu bước 0–1 khi có host staging và SQL riêng.** Chốt SHA ứng viên, hash package/config và bản rollback từ đầu vào đã xác nhận. Kiểm kết nối từ host, catalog/mapping và grants qua từng danh tính. Dùng dữ liệu tối thiểu A/B cho kiểm tra quyền và định tuyến. Lưu snapshot CI đúng SHA cùng hồ sơ artifact.
+2. **Chạy bước 2 khi ingress và đăng ký client sẵn sàng.** Đưa ứng viên qua route staging, xác minh backend chỉ phục vụ qua đường được phép, rồi chạy web/native A/B và MT-AUTH-05.
+3. **Chạy bước 3–4 theo từng đầu vào đã có.** Kênh thật và quyền route mở khóa phần cảnh báo và đóng/mở ingress ở bước 3. Tải đại diện cần bộ dữ liệu và ngân sách đã duyệt. Restore và cutover cần thêm kho backup, khóa, mục tiêu phục hồi và cửa sổ thử. Ghi **BLOCKED** cho phần vẫn thiếu đầu vào.
+
+Bạn có thể kiêm operator và người ACK, với danh tính kỹ thuật riêng theo vai trò. Việc mở khóa cho phép chạy kiểm chứng staging. Giữ **production NO-GO** cho tới khi có receipt tại đích và quyết định phát hành riêng của chủ dự án. [Điều kiện mở production](production-readiness.md)
