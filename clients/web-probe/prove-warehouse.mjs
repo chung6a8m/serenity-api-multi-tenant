@@ -298,7 +298,7 @@ async function stopAuthority() {
 }
 
 function startNative(extra = {}) {
-  const dll = fileURLToPath(new URL(
+  const dll = process.env.SAPI_PROOF_NATIVE_DLL ?? fileURLToPath(new URL(
     '../dotnet-probe/bin/Debug/net10.0/SerenityApi.DotnetProbe.dll', import.meta.url));
   return processLines('dotnet', [dll, 'warehouse'], {
     ...dotenv, SAPI_PROBE_BROWSER_STDIO: '1', SAPI_PROBE_MEMORY_ONLY: '1', ...extra,

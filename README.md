@@ -16,6 +16,7 @@ Web API nhiều tenant trên **ASP.NET Core 10, Serenity 10.12.0, SQL Server và
 | [ADR-007 — Tenant-per-database](docs/decisions/ADR-007-tenant-per-database.md) | Topology, security invariants, quyết định và điểm còn phải chứng minh |
 | [Kiến trúc và flow](docs/multitenancy/architecture.md) | Phân chia Control Plane/Tenant DB, đăng nhập, request, revoke, migration |
 | [Roadmap MT-00–MT-08](docs/multitenancy/roadmap.md) | Increment, dependency, ranh giới PR, điều kiện nghiệm thu |
+| [Bàn giao kiểm chứng MT-08](docs/multitenancy/verification-handoff.md) | Lệnh tái lập, provenance và gate web/native/SQL |
 | [Acceptance matrix](docs/multitenancy/acceptance.md) | Test âm tính A/B, SQL thực, auth/roles/CRUD/lookup/cache/SDK/ops |
 | [Impact inventory](docs/multitenancy/impact-inventory.md) | Các điểm tích hợp đang đơn tenant phải cập nhật |
 | [Provenance](docs/multitenancy/baseline-provenance.md) | Snapshot nguồn, hash, license và phương án đối chiếu |
