@@ -7,7 +7,7 @@ import { createProofAgent, forwardProofPost } from './proof-forward.mjs';
 
 const authority = process.env.SAPI_PROBE_AUTHORITY;
 const probeOrigin = 'http://127.0.0.1:4173';
-const dotnetDll = fileURLToPath(new URL(
+const dotnetDll = process.env.SAPI_PROOF_NATIVE_DLL ?? fileURLToPath(new URL(
   '../dotnet-probe/bin/Debug/net10.0/SerenityApi.DotnetProbe.dll', import.meta.url));
 const accounts = [
   ['reader', process.env.SAPI_PROBE_READER_USER, process.env.SAPI_PROBE_READER_PASSWORD],

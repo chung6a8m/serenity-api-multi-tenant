@@ -11,7 +11,7 @@ import { createInterface } from 'node:readline';
 const require = createRequire(new URL('../clients/web-probe/package.json', import.meta.url));
 const { chromium } = require('playwright-core');
 const hostDll = resolve(process.env.SAPI_PROOF_HOST_DLL ?? 'src/SerenityApi.Web/bin/Debug/net10.0/SerenityApi.Web.dll');
-const nativeDll = resolve('clients/dotnet-probe/bin/Debug/net10.0/SerenityApi.DotnetProbe.dll');
+const nativeDll = resolve(process.env.SAPI_PROOF_NATIVE_DLL ?? 'clients/dotnet-probe/bin/Debug/net10.0/SerenityApi.DotnetProbe.dll');
 const server = process.env.SAPI_PROOF_SQL_SERVER ?? 'localhost';
 if (!/^(localhost|127\.0\.0\.1|\(localdb\)\\[A-Za-z0-9_-]+)$/i.test(server))
   throw new Error('Use a local synthetic SQL Server instance.');

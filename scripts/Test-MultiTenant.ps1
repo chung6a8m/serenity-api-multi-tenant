@@ -12,7 +12,7 @@ $repository = Split-Path -Parent $PSScriptRoot
 $measurements = [System.Collections.Generic.List[object]]::new()
 $started = [DateTimeOffset]::Now
 $environment = @{}
-foreach ($name in @('SAPI_PROOF_SQL_SERVER', 'SAPI_SQL_TEST_CONNECTION', 'SAPI_PROOF_HOST_DLL',
+foreach ($name in @('SAPI_PROOF_SQL_SERVER', 'SAPI_SQL_TEST_CONNECTION', 'SAPI_PROOF_HOST_DLL', 'SAPI_PROOF_NATIVE_DLL',
     'DOTNET_ENVIRONMENT', 'ASPNETCORE_ENVIRONMENT')) {
     $environment[$name] = [Environment]::GetEnvironmentVariable($name, 'Process')
 }
@@ -56,8 +56,8 @@ try {
     $repoOutput = [IO.Path]::GetRelativePath($repository, $output)
     $env:SAPI_PROOF_SQL_SERVER = $SqlServer
     $env:SAPI_SQL_TEST_CONNECTION = "Server=$SqlServer;Integrated Security=True;Encrypt=True;TrustServerCertificate=True"
-    $env:DOTNET_ENVIRONMENT = 'Development'
-    $env:ASPNETCORE_ENVIRONMENT = 'Development'
+    $env:DOTNET_ENVIRONMENT = $null
+    $env:ASPNETCORE_ENVIRONMENT = $null
     $result = 'Failed'
     $contractHashes = [ordered]@{}
 
@@ -67,7 +67,9 @@ try {
         Invoke-Receipt 'dotnet-sdk' 'dotnet' @('--info')
         Invoke-Receipt 'node' 'node' @('--version')
         Invoke-Receipt 'https-development-certificate' 'dotnet' @('dev-certs', 'https', '--check', '--trust')
-        Invoke-Receipt 'build' 'dotnet' @('build', 'SerenityApi.slnx', '-p:RestoreLockedMode=true')
+        $buildOutput = Join-Path $output 'build'
+        Invoke-Receipt 'build' 'dotnet' @('build', 'SerenityApi.slnx', '--artifacts-path', $buildOutput, '-p:RestoreLockedMode=true')
+        $env:SAPI_PROOF_NATIVE_DLL = Join-Path $buildOutput 'bin/SerenityApi.DotnetProbe/debug/SerenityApi.DotnetProbe.dll'
         Invoke-Receipt 'web-restore' 'npm' @('--prefix', 'clients/web-probe', 'ci', '--ignore-scripts')
         Invoke-Receipt 'web-unit' 'npm' @('--prefix', 'clients/web-probe', 'test')
 
@@ -97,8 +99,10 @@ try {
             Invoke-Receipt 'serialization-fixture' 'node' @('scripts/sdk-fixture.mjs', 'check')
             Invoke-Receipt 'typescript-restore' 'npm' @('--prefix', 'clients/typescript-sdk', 'ci', '--ignore-scripts')
             Invoke-Receipt 'typescript-sdk' 'npm' @('--prefix', 'clients/typescript-sdk', 'test')
-            Invoke-Receipt 'dotnet-sdk-unit' 'dotnet' @('test', '--project', 'tests/SerenityApi.SdkTests', '--no-build')
-            Invoke-Receipt 'sql-integration' 'dotnet' @('test', '--project', 'tests/SerenityApi.IntegrationTests', '--no-build')
+            Invoke-Receipt 'dotnet-sdk-unit' 'dotnet' @('test', '--project', 'tests/SerenityApi.SdkTests',
+                '--artifacts-path', $buildOutput, '--no-build')
+            Invoke-Receipt 'sql-integration' 'dotnet' @('test', '--project', 'tests/SerenityApi.IntegrationTests',
+                '--artifacts-path', $buildOutput, '--no-build')
         }
         $result = 'Passed'
     }
