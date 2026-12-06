@@ -14,6 +14,14 @@ public partial class Program
 {
     public static async Task Main(string[] args)
     {
+        if (args is ["--tenant-provision", ..])
+        {
+            var configuration = WebApplication.CreateBuilder([]).Configuration;
+            Environment.ExitCode = await TenantProvisioningCommand.RunAsync(args[1..], configuration,
+                Console.Out, Console.Error, CancellationToken.None);
+            return;
+        }
+
         if (args is ["--tenant-registry", ..])
         {
             var configuration = WebApplication.CreateBuilder([]).Configuration;
