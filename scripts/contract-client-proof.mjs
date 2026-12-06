@@ -3,14 +3,19 @@ import { createHash, randomBytes } from 'node:crypto';
 import { once } from 'node:events';
 import { resolve } from 'node:path';
 
-const sqlServer = 'localhost';
+const sqlServer = process.env.SAPI_PROOF_SQL_SERVER ?? 'localhost';
+if (!/^(localhost|127\.0\.0\.1|\(localdb\)\\[A-Za-z0-9_-]+)$/i.test(sqlServer))
+  throw new Error('Use a local synthetic SQL Server instance.');
 const database = 'SapiClients_' + randomBytes(16).toString('hex');
 const warehouseProof = process.argv.includes('--warehouse');
-const hostDll = resolve('src/SerenityApi.Web/bin/Debug/net10.0/SerenityApi.Web.dll');
+const hostDll = resolve(process.env.SAPI_PROOF_HOST_DLL ?? 'src/SerenityApi.Web/bin/Debug/net10.0/SerenityApi.Web.dll');
 const hostEnvironment = {
   ...process.env,
   ASPNETCORE_ENVIRONMENT: 'Development',
+  DOTNET_ENVIRONMENT: 'Development',
   Authentication__EnableProofClient: 'true',
+  Authentication__EnableManagedHost: 'false',
+  MultiTenancy__Enabled: 'false',
   ConnectionStrings__Default__ProviderName: 'Microsoft.Data.SqlClient',
   ConnectionStrings__Default__ConnectionString:
     'Server=' + sqlServer + ';Database=' + database + ';Integrated Security=True;Encrypt=True;TrustServerCertificate=True',

@@ -10,9 +10,11 @@ import { createInterface } from 'node:readline';
 
 const require = createRequire(new URL('../clients/web-probe/package.json', import.meta.url));
 const { chromium } = require('playwright-core');
-const hostDll = resolve('src/SerenityApi.Web/bin/Debug/net10.0/SerenityApi.Web.dll');
+const hostDll = resolve(process.env.SAPI_PROOF_HOST_DLL ?? 'src/SerenityApi.Web/bin/Debug/net10.0/SerenityApi.Web.dll');
 const nativeDll = resolve('clients/dotnet-probe/bin/Debug/net10.0/SerenityApi.DotnetProbe.dll');
-const server = 'localhost';
+const server = process.env.SAPI_PROOF_SQL_SERVER ?? 'localhost';
+if (!/^(localhost|127\.0\.0\.1|\(localdb\)\\[A-Za-z0-9_-]+)$/i.test(server))
+  throw new Error('Use a local synthetic SQL Server instance.');
 const control = 'SapiMt06_' + randomBytes(12).toString('hex');
 const scratch = await mkdtemp(join(tmpdir(), 'sapi-mt06-'));
 const tenants = ['A', 'B'].map(letter => ({
@@ -30,10 +32,14 @@ const hostEnv = {
   ASPNETCORE_ENVIRONMENT: 'Development',
   DOTNET_ENVIRONMENT: 'Development',
   Authentication__EnableProofClient: 'true',
+  Authentication__EnableManagedHost: 'false',
   MultiTenancy__Enabled: 'true',
   ConnectionStrings__Default__ProviderName: 'Microsoft.Data.SqlClient',
   ConnectionStrings__Default__ConnectionString: connection(control),
   ConnectionStrings__TenantProvisioningOperator: connection(control),
+  ConnectionStrings__TenantRegistryOperator: connection(control),
+  ConnectionStrings__TenantRestoreOperator: connection(control),
+  ConnectionStrings__TenantRestoreVerifier: connection(control),
 };
 const children = [];
 const timeout = 15_000;
@@ -47,6 +53,7 @@ function sql(database, statement) {
     const number = /\bMsg (\d+)\b/.exec((result.stderr ?? '') + (result.stdout ?? ''))?.[1];
     throw new Error(number ? 'SQL Server error ' + number : 'sqlcmd failed');
   }
+  return result.stdout;
 }
 
 function hostCommand(...args) {
@@ -55,6 +62,7 @@ function hostCommand(...args) {
     const category = /^(Tenant[A-Za-z]+)|\b([A-Za-z]+Exception):/m.exec(result.stderr ?? '');
     throw new Error(category?.[1] ?? category?.[2] ?? 'Host command failed');
   }
+  return result.stdout;
 }
 
 function start(command, args, env) {
@@ -140,18 +148,32 @@ try {
     hostEnv['MultiTenancy__ProvisioningDatabases__' + tenant.key] = connection(tenant.catalog);
     hostEnv['MultiTenancy__Provisioning__' + tenant.id + '__Key'] = tenant.key;
     hostEnv['MultiTenancy__Provisioning__' + tenant.id + '__CreateCatalog'] = 'true';
-    hostCommand('--tenant-provision', tenant.organization, tenant.id, randomUUID());
+    const operation = randomUUID();
+    const provision = ['--tenant-provision', tenant.organization, tenant.id, operation];
+    const receipt = JSON.parse(hostCommand(...provision));
+    assert.equal(receipt.TenantId, tenant.id);
+    assert.equal(receipt.Phase, 'COMPLETED');
+    const replay = JSON.parse(hostCommand(...provision));
+    assert.equal(replay.OperationId, operation);
+    assert.equal(replay.Attempts, receipt.Attempts);
     sql(control, `
       INSERT platform.TenantClients (TenantId, ClientId) VALUES ${probes.map(id => `('${tenant.id}','${id}')`).join(',')};
       INSERT platform.TenantMemberships (TenantId, UserId) SELECT '${tenant.id}', UserId FROM dbo.Users WHERE Username = '${user}';
       INSERT platform.TenantUserPermissions (TenantId, UserId, PermissionKey, Granted)
       SELECT '${tenant.id}', account.UserId, permission.Name, 1 FROM dbo.Users AS account
-      CROSS JOIN (VALUES ('Warehouse:Read'), ('Warehouse:Create'), ('TenantAdministration:Manage')) AS permission(Name)
+      CROSS JOIN (VALUES ('Warehouse:Read'), ('Warehouse:Create'), ('Warehouse:Update'),
+        ('Warehouse:Delete'), ('TenantAdministration:Manage')) AS permission(Name)
       WHERE account.Username = '${user}';
       INSERT platform.TenantRoles (TenantId, Name) VALUES ('${tenant.id}', 'Role & ${tenant.letter}');
     `);
-    sql(tenant.catalog, `INSERT dbo.Warehouses (WarehouseId, Code, Name) VALUES ('${warehouseId}', 'MT06', 'Warehouse ${tenant.letter}');`);
+    sql(tenant.catalog, `
+      IF DB_NAME() <> '${tenant.catalog}' OR NOT EXISTS (
+        SELECT 1 FROM dbo.TenantDatabaseIdentity WHERE Id = 1 AND TenantId = '${tenant.id}'
+      ) THROW 50000, 'Catalog binding differs', 1;
+      INSERT dbo.Warehouses (WarehouseId, Code, Name) VALUES ('${warehouseId}', 'MT06', 'Warehouse ${tenant.letter}');
+    `);
   }
+  console.log('SQL catalog receipts: A and B identity verified, provisioning replay kept both operation IDs and attempt counts.');
 
   stage = 'start HTTPS host and web probe';
   const host = start('dotnet', [hostDll, '--urls', 'https://127.0.0.1:0'], hostEnv);
@@ -164,6 +186,7 @@ try {
   });
   await web.until(line => line.startsWith('Web probe ready'));
   browser = await chromium.launch({ channel: 'chrome' });
+  console.log('Chrome ' + browser.version());
   const webContext = await browser.newContext();
   const page = await webContext.newPage();
   const webUrl = 'http://127.0.0.1:4173';
@@ -249,6 +272,83 @@ try {
     roles: ['Role & A', 'Role & B'],
     referenceIsLocal: true, revisionIsBigInt: true, roleByPath: 'Role & B', warehouse: [warehouseId, 'Warehouse B'],
   });
+
+  stage = 'browser SDK Warehouse writes and SQL audit isolation';
+  const writeReceipt = await page.evaluate(async ({ authority, warehouseId, refreshedA, initialB }) => {
+    const { ApiClient } = await import('/typescript-sdk/src/generated-tenant.js');
+    const { ApiError, ApiTransport } = await import('/typescript-sdk/src/transport.js');
+    const client = access => new ApiClient(new ApiTransport(authority, () => access));
+    const a = client(refreshedA.accessToken);
+    const b = client(initialB.accessToken);
+    const [firstA, firstB] = await Promise.all([
+      a.warehouseRetrieve({ EntityId: warehouseId }),
+      b.warehouseRetrieve({ EntityId: warehouseId }),
+    ]);
+    const status = promise => promise.then(() => 200, error => {
+      if (error instanceof ApiError) return error.status;
+      throw error;
+    });
+    const spoofedVersion = await status(a.warehouseUpdate({
+      EntityId: warehouseId, Version: firstB.Entity.Version, Entity: { Name: 'Invalid overwrite' },
+    }));
+    const competingStatuses = await Promise.all([1, 2].map(index => status(a.warehouseUpdate({
+      EntityId: warehouseId, Version: firstA.Entity.Version, Entity: { Name: 'Warehouse A race ' + index },
+    }))));
+    const [createA, createB] = await Promise.all([
+      a.warehouseCreate({ Entity: { Code: 'SHARED-CREATE', Name: 'Created A' } }),
+      b.warehouseCreate({ Entity: { Code: 'SHARED-CREATE', Name: 'Created B' } }),
+    ]);
+    const otherCatalog = await status(b.warehouseRetrieve({ EntityId: createA.EntityId }));
+    await a.warehouseDelete(createA);
+    const [afterA, afterB, retained] = await Promise.all([
+      a.warehouseRetrieve({ EntityId: warehouseId }),
+      b.warehouseRetrieve({ EntityId: warehouseId }),
+      b.warehouseRetrieve({ EntityId: createB.EntityId }),
+    ]);
+    return {
+      spoofedVersion, competingStatuses: competingStatuses.sort((x, y) => x - y), otherCatalog,
+      newVersionA: afterA.Entity.Version !== firstA.Entity.Version,
+      unchangedB: afterB.Entity.Version === firstB.Entity.Version && afterB.Entity.Name === 'Warehouse B',
+      createdB: retained.Entity.Name,
+    };
+  }, { authority, warehouseId, refreshedA, initialB });
+  assert.deepEqual(writeReceipt, {
+    spoofedVersion: 409, competingStatuses: [200, 409], otherCatalog: 404,
+    newVersionA: true, unchangedB: true, createdB: 'Created B',
+  });
+  for (const tenant of tenants) {
+    const isA = tenant === a;
+    sql(tenant.catalog, `
+      IF (SELECT COUNT(*) FROM dbo.WarehouseMutationAudit) <> ${isA ? 3 : 1}
+        OR (SELECT COUNT(*) FROM dbo.WarehouseMutationAudit WHERE Operation = 'Update') <> ${isA ? 1 : 0}
+        OR (SELECT COUNT(*) FROM dbo.WarehouseMutationAudit WHERE Operation = 'Delete') <> ${isA ? 1 : 0}
+        OR EXISTS (SELECT 1 FROM dbo.WarehouseMutationAudit WHERE TenantId <> '${tenant.id}'
+            OR OrganizationId <> '${tenant.organization}' OR ClientId <> 'sapi-web-probe'
+            OR (Operation = 'Update' AND OwnerUserId IS NOT NULL)
+            OR (Operation <> 'Update' AND (OwnerUserId IS NULL OR OwnerUserId <> ActorUserId))
+            OR LEN(CorrelationId) = 0)
+        OR (SELECT COUNT(*) FROM dbo.Warehouses WHERE Code = 'SHARED-CREATE') <> ${isA ? 0 : 1}
+        THROW 50000, 'Warehouse SQL audit or catalog isolation differs', 1;
+    `);
+  }
+  console.log('HTTP write receipts: cross-catalog version 409, competing updates 200/409, cross-ID lookup 404. SQL audit: A 3 commits, B 1 commit.');
+
+  stage = 'suspend and restore A while web B stays authorized';
+  const suspend = ['--tenant-registry', 'suspend', a.organization, randomUUID(), a.id];
+  const restore = ['--tenant-registry', 'restore', a.organization, randomUUID(), a.id, randomUUID()];
+  assert.equal(JSON.parse(hostCommand(...suspend)).State, 'SUSPENDED');
+  const statuses = () => page.evaluate(async ({ authority, refreshedA, initialB }) => Promise.all(
+    [refreshedA, initialB].map(async tokens => {
+      const response = await fetch(authority + '/api/v1/me', {
+        headers: { Authorization: 'Bearer ' + tokens.accessToken }, cache: 'no-store', credentials: 'omit',
+      });
+      return response.status;
+    })), { authority, refreshedA, initialB });
+  assert.deepEqual(await statuses(), [401, 200]);
+  assert.equal(JSON.parse(hostCommand(...restore)).State, 'ACTIVE');
+  assert.deepEqual(await statuses(), [401, 200]);
+  console.log('HTTP lifecycle receipts: old A 401 and B 200 during suspend and after restore.');
+
   await page.locator('#workspace-refresh').click({ timeout });
   await page.locator('#session-status[data-code="SessionRefreshed"]').waitFor({ timeout });
   await page.locator('#session-logout').click({ timeout });
@@ -295,7 +395,7 @@ try {
   console.log('Native and .NET: SQL A/B switch, refresh, draft isolation, DPAPI resume and revoke passed.');
 } catch (error) {
   const safe = /^(Tenant[A-Za-z]+|SQL Server error \d+|sqlcmd failed|Host command failed|Expected a process signal)$/.test(error.message);
-  console.error('MT-06 process proof failed at ' + stage + ' (' + (safe ? error.message : error.name) + ').');
+  console.error('Tenant process proof failed at ' + stage + ' (' + (safe ? error.message : error.name) + ').');
   if (error.stack) console.error(error.stack.split('\n').filter(line => /^\s+at .*tenant-sdk-proof\.mjs:\d+/.test(line)).join('\n'));
   process.exitCode = 1;
 } finally {

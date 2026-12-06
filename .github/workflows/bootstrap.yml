@@ -142,3 +142,59 @@ jobs:
           name: sapi-host
           path: artifacts/sapi-host/
           retention-days: 14
+
+  windows-clients:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5
+        with:
+          global-json-file: global.json
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '26.13.1'
+          package-manager-cache: false
+      - name: Run published host with tenant and baseline clients
+        shell: pwsh
+        run: |
+          $sqlRoot = Join-Path $env:ProgramFiles 'Microsoft SQL Server'
+          foreach ($tool in 'SqlLocalDB.exe', 'sqlcmd.exe') {
+              if (Get-Command $tool -ErrorAction SilentlyContinue) { continue }
+              $found = Get-ChildItem -LiteralPath $sqlRoot -Recurse -File -Filter $tool -ErrorAction SilentlyContinue |
+                  Select-Object -First 1
+              if (!$found) { throw "$tool is required on the runner." }
+              $env:Path = $found.DirectoryName + [IO.Path]::PathSeparator + $env:Path
+          }
+          dotnet dev-certs https --trust
+          if ($LASTEXITCODE) { throw 'Could not trust the test HTTPS certificate.' }
+          SqlLocalDB.exe create SapiMt08CI -s
+          if ($LASTEXITCODE) { throw 'Could not start the synthetic LocalDB instance.' }
+          try {
+              ./scripts/Test-MultiTenant.ps1 -Scope Clients -SqlServer '(localdb)\SapiMt08CI' -OutputDirectory artifacts/mt-08/ci-clients
+          }
+          finally {
+              SqlLocalDB.exe stop SapiMt08CI
+              SqlLocalDB.exe delete SapiMt08CI
+          }
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        if: always()
+        with:
+          name: mt08-windows-clients
+          path: |
+            artifacts/mt-08/ci-clients/*.txt
+            artifacts/mt-08/ci-clients/*.json
+            artifacts/mt-08/ci-clients/host/package-manifest.json
+          retention-days: 14
+
+  mt08-gate:
+    runs-on: ubuntu-24.04
+    needs: [bootstrap, windows-clients]
+    if: always()
+    steps:
+      - name: Require both verification jobs
+        shell: bash
+        run: |
+          test '${{ needs.bootstrap.result }}' = success
+          test '${{ needs.windows-clients.result }}' = success
