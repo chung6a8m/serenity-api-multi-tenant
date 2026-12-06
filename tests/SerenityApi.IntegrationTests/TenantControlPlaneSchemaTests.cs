@@ -6,11 +6,14 @@ using Xunit;
 namespace SerenityApi.IntegrationTests;
 
 [Collection("Serenity host")]
-public sealed class TenantControlPlaneSchemaTests(ApiFixture fixture) : IClassFixture<ApiFixture>
+public sealed class TenantControlPlaneSchemaTests
 {
     [Fact]
     public async Task ControlPlaneHasSingletonSystemAndIndependentOrgTenantKeys()
     {
+        // Each test owns a synthetic database; results must not depend on test order.
+        await using var fixture = new ApiFixture();
+        await fixture.InitializeAsync();
         var cancellationToken = TestContext.Current.CancellationToken;
         await using var connection = new SqlConnection(fixture.ConnectionString);
         await connection.OpenAsync(cancellationToken);
@@ -34,6 +37,13 @@ public sealed class TenantControlPlaneSchemaTests(ApiFixture fixture) : IClassFi
         SqlMapper.Execute(connection, createOrg, new { Id = orgA, Code = "org-a", Name = "Organization A" });
         SqlMapper.Execute(connection, createOrg, new { Id = orgB, Code = "org-b", Name = "Organization B" });
 
+        Assert.Throws<SqlException>(() => SqlMapper.Execute(connection, createOrg,
+            new { Id = Guid.NewGuid(), Code = "ORG-A", Name = "Duplicate organization" }));
+        Assert.Throws<SqlException>(() => SqlMapper.Execute(connection, createOrg,
+            new { Id = Guid.NewGuid(), Code = "org-trailing ", Name = "Padded organization code" }));
+        Assert.Throws<SqlException>(() => SqlMapper.Execute(connection, createOrg,
+            new { Id = Guid.NewGuid(), Code = " org-leading", Name = "Prefixed organization code" }));
+
         const string createTenant = """
             INSERT INTO platform.Tenants (TenantId, OrganizationId, Code, DisplayName, ConnectionKey)
             VALUES (@Id, @Org, @Code, @Name, @DbKey);
@@ -47,6 +57,15 @@ public sealed class TenantControlPlaneSchemaTests(ApiFixture fixture) : IClassFi
         var tenantCatalogs = SqlMapper.Query<string>(connection,
             "SELECT ConnectionKey FROM platform.Tenants ORDER BY ConnectionKey").ToArray();
         Assert.Equal(new[] { "tenant-a", "tenant-b" }, tenantCatalogs);
+
+        Assert.Throws<SqlException>(() => SqlMapper.Execute(connection, createTenant,
+            new { Id = Guid.NewGuid(), Org = orgA, Code = "padded ", Name = "Padded tenant code", DbKey = "key-padded" }));
+        Assert.Throws<SqlException>(() => SqlMapper.Execute(connection, createTenant,
+            new { Id = Guid.NewGuid(), Org = orgA, Code = "empty-key", Name = "Empty DB key", DbKey = "" }));
+        Assert.Throws<SqlException>(() => SqlMapper.Execute(connection, createTenant,
+            new { Id = Guid.NewGuid(), Org = orgA, Code = "blank-key", Name = "Blank DB key", DbKey = "   " }));
+        Assert.Throws<SqlException>(() => SqlMapper.Execute(connection, createTenant,
+            new { Id = Guid.NewGuid(), Org = orgA, Code = "trailing-key", Name = "Padded DB key", DbKey = "key-trailing " }));
 
         Assert.Throws<SqlException>(() => SqlMapper.Execute(connection, createTenant,
             new { Id = Guid.NewGuid(), Org = orgA, Code = "STORE", Name = "Duplicate A", DbKey = "tenant-c" }));
@@ -84,6 +103,8 @@ public sealed class TenantControlPlaneSchemaTests(ApiFixture fixture) : IClassFi
     [Fact]
     public async Task InvalidLifecycleAndSecondSystemAreRejectedBySql()
     {
+        await using var fixture = new ApiFixture();
+        await fixture.InitializeAsync();
         await using var connection = new SqlConnection(fixture.ConnectionString);
         await connection.OpenAsync(TestContext.Current.CancellationToken);
 

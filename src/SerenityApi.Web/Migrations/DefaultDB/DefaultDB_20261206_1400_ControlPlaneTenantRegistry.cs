@@ -39,7 +39,8 @@ public sealed class DefaultDB_20261206_1400_ControlPlaneTenantRegistry : Migrati
                 CONSTRAINT FK_PlatformOrganizations_System FOREIGN KEY (SystemId)
                     REFERENCES platform.Systems(SystemId),
                 CONSTRAINT CK_PlatformOrganizations_State CHECK (State IN ('ACTIVE', 'SUSPENDED')),
-                CONSTRAINT CK_PlatformOrganizations_Code CHECK (LEN(TRIM(Code)) > 0 AND Code = TRIM(Code)),
+                CONSTRAINT CK_PlatformOrganizations_Code CHECK
+                    (LEN(TRIM(Code)) > 0 AND DATALENGTH(Code) = DATALENGTH(TRIM(Code))),
                 CONSTRAINT CK_PlatformOrganizations_Name CHECK (LEN(TRIM(DisplayName)) > 0),
                 CONSTRAINT CK_PlatformOrganizations_SecurityRevision CHECK (SecurityRevision > 0)
             );
@@ -66,7 +67,14 @@ public sealed class DefaultDB_20261206_1400_ControlPlaneTenantRegistry : Migrati
                                'SUSPENDED', 'FAILED', 'DECOMMISSIONED')),
                 CONSTRAINT CK_PlatformTenants_ActiveHasConnection CHECK
                     (State <> 'ACTIVE' OR ConnectionKey IS NOT NULL),
-                CONSTRAINT CK_PlatformTenants_Code CHECK (LEN(TRIM(Code)) > 0 AND Code = TRIM(Code)),
+                -- SQL Server string equality ignores trailing spaces, even with BIN2.
+                -- Compare byte lengths to enforce canonical lookup keys.
+                CONSTRAINT CK_PlatformTenants_ConnectionKey CHECK
+                    (ConnectionKey IS NULL OR
+                     (LEN(TRIM(ConnectionKey)) > 0
+                      AND DATALENGTH(ConnectionKey) = DATALENGTH(TRIM(ConnectionKey)))),
+                CONSTRAINT CK_PlatformTenants_Code CHECK
+                    (LEN(TRIM(Code)) > 0 AND DATALENGTH(Code) = DATALENGTH(TRIM(Code))),
                 CONSTRAINT CK_PlatformTenants_Name CHECK (LEN(TRIM(DisplayName)) > 0),
                 CONSTRAINT CK_PlatformTenants_SecurityRevision CHECK (SecurityRevision > 0)
             );
