@@ -38,6 +38,22 @@ Tất cả case dưới đây là **NOT_VERIFIED** tại MT-00. `PASS` chỉ đ�
 | MT-OPS-03 | Decommission có approval/audit, không tự xóa database |
 | MT-OPS-04 | Full CI final HEAD: regression baseline + two-tenant SQL + native/web proof, artifacts đối soát |
 
+## Bằng chứng local MT-02A đến MT-04B
+
+Chạy trên Windows với SQL Server Developer 2017 và database tổng hợp.
+Các trạng thái sau áp dụng cho tình huống đã chạy và source ghi trong
+receipt. Warehouse HTTP, SDK đa tenant, production restore/cutover và
+kiểm chứng tích hợp CI thuộc các mốc tiếp theo.
+
+| ID | Trạng thái | Tình huống đã kiểm chứng |
+| --- | --- | --- |
+| MT-CP-03, MT-AUTH-03 | **LOCAL_VERIFIED** | Active membership, Organization/Tenant và account state. Consent từ chối khi thiếu membership hoặc client grant. [MT-02A](../evidence/MT-02A/closeout.md) · [MT-02B](../evidence/MT-02B/closeout.md) |
+| MT-AUTH-01/02/04/05/06/07/08 | **PARTIAL_LOCAL_VERIFIED** | PKCE, consent, ràng buộc family, refresh, revoke và profile theo tenant. Case lifecycle còn lại theo MT-07/08. [MT-02B](../evidence/MT-02B/closeout.md) · [MT-04B](../evidence/MT-04B/closeout.md) |
+| MT-DB-01/02/03/04 | **LOCAL_VERIFIED** | Hai catalog A/B cùng SQL instance, trùng Warehouse ID/code. Resolver từ chối thiếu context/mapping, catalog sai và B offline. Control Plane mới không tạo bảng Warehouse. [MT-03A](../evidence/MT-03A/closeout.md) |
+| MT-CP-02, MT-DB-05/06 | **LOCAL_VERIFIED** | Hai catalog provision bằng operation ID, replay trả receipt cũ. B giữ checkpoint khi lỗi kiểm tra identity và resume sau sửa mapping. [MT-03B](../evidence/MT-03B/closeout.md) |
+| MT-ACL-01/03/04/05 | **LOCAL_VERIFIED** | Admin và thành viên bị scope theo tenant; quyền được cấp/thu hồi quan sát qua cache đã làm nóng. Lookup, reference, tree, revision conflict và audit được thử trên SQL thật. [MT-04A](../evidence/MT-04A/closeout.md) · [MT-04B](../evidence/MT-04B/closeout.md) |
+| MT-ACL-02 | **PARTIAL_LOCAL_VERIFIED** | Super-admin global không có bypass tenant ACL. Warehouse HTTP tenant còn đóng; test data-plane thuộc MT-05. [MT-04A](../evidence/MT-04A/closeout.md) |
+
 ## Trạng thái acceptance sau MT-01A (2026-12-06)
 
 MT-01A chỉ kiểm chứng **schema Control Plane trên SQL Server thật** tại PR HEAD `4f5925b9`, merge `fffab2f8`. [Hồ sơ closeout](../evidence/MT-01A/closeout.md).

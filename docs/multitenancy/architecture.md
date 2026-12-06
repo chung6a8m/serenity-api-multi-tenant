@@ -1,6 +1,6 @@
 ﻿# Kiến trúc và luồng multi-tenant (MT-00 design baseline)
 
-> Mô hình đích, **chưa triển khai**. Baseline hiện dùng một `ConnectionStrings:Default` cho cả auth, admin, Warehouse.
+> Khi bật `MultiTenancy:Enabled`, Control Plane giữ Users/OpenIddict, membership, ACL và registry. Provisioning xác minh catalog tenant trước khi kích hoạt. Warehouse HTTP tenant chờ MT-05 và hợp đồng OpenAPI/SDK tenant chờ MT-06. Xem [bằng chứng hiện tại](acceptance.md).
 
 ## 1. Ranh giới dữ liệu
 
@@ -26,7 +26,7 @@ Independent Web / Native SDKs
 
 Tenant DB là các database riêng; có thể cùng một SQL instance trong môi trường dev. Control Plane chịu trách nhiệm tenant registry và quyền điều phối; không cung cấp SQL catalog/credentials cho client. API data-plane phải luôn có tenant context hợp lệ.
 
-**Lưu ý thiết kế:** giữ bảng global Users và OpenIddict ở Control Plane là hướng ưu tiên để tránh thay hệ thống login đang hoạt động. Thiết kế cuối của các bảng Role/UserRole/UserPermission, cách ánh xạ membership vào Serenity `IUserAccessor`/`IPermissionService` sẽ được xác nhận bằng spike và SQL tests trước khi migration dữ liệu thật.
+Global Users và OpenIddict ở Control Plane. Principal dùng subject và canonical username từ `UserRow`; `IUserAccessor` đọc principal của request. Các bảng tenant ACL ràng buộc role/permission vào TenantId và membership tại Control Plane. Tenant administration và `/me` dùng cùng authority ACL tenant. Xem [spike identity](../evidence/MT-02A/closeout.md) và [ACL tenant](../evidence/MT-04B/closeout.md).
 
 ## 2. Request flow có xác minh
 
