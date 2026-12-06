@@ -2,6 +2,8 @@
 
 **Ngày:** 2026-12-06. **Topo:** System → Organizations → Tenants, **database-per-tenant** (ADR-007). Mỗi increment triển khai trên PR độc lập từ main mới, giữ 0 patch Serenity core khi khả thi và cập nhật acceptance/evidence. Không auto-merge khi chưa có review/gate.
 
+**Chốt MT-00–MT-08:** đã nghiệm thu phạm vi local tại main merge PR #15. Xem [biên bản nghiệm thu và điều kiện mở production](production-readiness.md).
+
 | ID | Mục tiêu & phạm vi chính | Phụ thuộc | Trạng thái |
 | --- | --- | --- | --- |
 | **MT-00** | Import **412/412 tệp** byte-identical; provenance, ADR, roadmap và acceptance | Không | **BASELINE_IMPORTED**; thiết kế kiểm chứng qua source |

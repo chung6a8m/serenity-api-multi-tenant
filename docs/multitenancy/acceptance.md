@@ -1,5 +1,7 @@
 ﻿# Acceptance matrix — Multi-Tenant
 
+**Chốt nghiệm thu MT-00–MT-08:** hoàn tất phạm vi local tại main merge PR #15. Production **NO-GO**. Xem [kết quả từng increment và các ca còn cần chứng minh](production-readiness.md).
+
 Tất cả case dưới đây là **NOT_VERIFIED** tại MT-00. `PASS` chỉ được gắn với final HEAD + môi trường + raw evidence (HTTP/SQL/CI). Dùng ít nhất hai tenant DB độc lập A/B và tối thiểu một global user có membership khác nhau; A và B phải có dữ liệu trùng code/ID kiểm soát để thử rò rỉ.
 
 | ID | Oracle / điều kiện PASS |
