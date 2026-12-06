@@ -6,7 +6,7 @@
 | --- | --- | --- | --- |
 | **MT-00** | Import **412/412 tệp** byte-identical; provenance, ADR, roadmap và acceptance | Không | **BASELINE_IMPORTED**; thiết kế kiểm chứng qua source |
 | **MT-01A** | Control Plane schema: System/Organizations/Tenants/DB key, state+revision, migrations, uniqueness/FKs, synthetic seed | MT-00 | **CLOSED / MAIN_CI_VERIFIED** · [closeout](../evidence/MT-01A/closeout.md) |
-| **MT-01B** | Registry service/operations: idempotent create, suspend, audit; không expose secret; không mở tenant data API | 01A | NOT_STARTED |
+| **MT-01B** | Registry service/operations: idempotent create, suspend, audit; không expose secret; không mở tenant data API | 01A | **IMPLEMENTED / PR REVIEW PENDING** · [Vận hành registry](registry-operations.md) |
 | **MT-02A** | Tenant identity selection + active membership; spike ánh xạ global `UserRow`/Serene roles; fail-closed principal/context | 01B | NOT_STARTED |
 | **MT-02B** | OIDC code/PKCE, token family tenant binding, refresh/revoke/revision, `/me`, managed-client scope | 02A | NOT_STARTED |
 | **MT-03A** | `TenantConnectionResolver`, SQL connection lifetime, no-fallback; split control/tenant migrations | 02A | NOT_STARTED |
@@ -43,4 +43,4 @@
 2. Không chạy migration đa tenant trên database có dữ liệu thật trước khi có inventory, backup, rehearsal restore và cutover/rollback.
 3. Không thêm ngoại lệ allow-all, bypass permissions, `TenantId=0`, fallback default database hoặc automatic retry mutation khi mất ACK.
 4. Khi MT-02 nghiên cứu identity, nếu lựa chọn khác hẳn Serene/registry đã định, mở ADR và giữ scope PR hẹp; tránh viết lại Identity/OpenIddict không cần thiết.
-5. **Việc code tiếp theo:** MT-01B — registry operations, idempotent create/suspend, lifecycle/revision invariants và audit. Chưa xây dựng tenant auth hoặc data DB routing.
+5. **Việc code tiếp theo sau khi MT-01B được tích hợp:** MT-02A — tenant identity selection, active membership và fail-closed principal/context.

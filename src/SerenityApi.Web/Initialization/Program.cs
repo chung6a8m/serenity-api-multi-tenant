@@ -5,6 +5,7 @@ using Serenity.Extensions;
 using Serenity.Extensions.DependencyInjection;
 using SerenityApi.Authentication;
 using SerenityApi.Initialization;
+using SerenityApi.Multitenancy;
 using System.Data.Common;
 
 namespace SerenityApi;
@@ -13,6 +14,14 @@ public partial class Program
 {
     public static async Task Main(string[] args)
     {
+        if (args is ["--tenant-registry", ..])
+        {
+            var configuration = WebApplication.CreateBuilder([]).Configuration;
+            Environment.ExitCode = await TenantRegistryCommand.RunAsync(args[1..], configuration,
+                Console.Out, Console.Error, CancellationToken.None);
+            return;
+        }
+
         const string migrateCommand = "--migrate";
         const string exportCommand = "--export-openapi";
         const string reconcileCommand = "--reconcile-clients";

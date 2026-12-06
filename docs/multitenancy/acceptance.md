@@ -52,6 +52,17 @@ MT-01A chỉ kiểm chứng **schema Control Plane trên SQL Server thật** t�
 
 PR CI run [#47623348943](https://github.com/chung6a8m/serenity-api-multi-tenant/actions/runs/47623348943) SUCCESS, SQL **310 PASS / 1 explicit skip / 0 FAIL** (311 total), TypeScript 30/30, .NET 35/35. Post-merge main run [#47624847217](https://github.com/chung6a8m/serenity-api-multi-tenant/actions/runs/47624847217): **SUCCESS / MAIN_CI_VERIFIED** tại `fffab2f8`. Không chuyển các case chưa có oracle/receipt thành PASS.
 
+## Phạm vi kiểm chứng MT-01B
+
+| ID | Oracle của increment | Phạm vi còn lại |
+| --- | --- | --- |
+| MT-CP-01 | Tạo tenant qua lệnh Control Plane ở hai Organization. Tenant trùng code giữa hai Organization được chấp nhận. | Quản trị Organization nằm ngoài CLI MT-01B. |
+| MT-CP-02 | Create đồng thời và replay sau commit dùng một tenant và một receipt. Cùng key khác payload hoặc thao tác bị từ chối. | Provision và cấp DB mapping thuộc MT-03B. |
+| MT-CP-03, MT-OPS-01 | Suspend tăng revision đúng một lần. Sai Organization hoặc sai lifecycle bị từ chối. Hai tenant catalog giữ nguyên. | Deny API, worker và token sau suspend còn **NOT_VERIFIED**. |
+| MT-CP-04 | SQL user thiếu role bị từ chối. Operator chỉ thực thi command, không đọc/ghi mapping trực tiếp. CLI receipt chỉ chứa metadata lệnh. | Chứng cứ cho các API/SDK tương lai còn **NOT_VERIFIED**. |
+
+Xem [lệnh vận hành](registry-operations.md). Các oracle trên chỉ áp dụng cho Control Plane.
+
 ## Evidence tối thiểu
 
 Mỗi test quan trọng cần tenant key A/B, `DB_NAME()` hoặc catalog ID oracle, subject/client, request ID, SQL transaction outcome, chứng cứ quyền/status, status HTTP và source SHA. Không ghi raw bearer/refresh token/password hoặc secret. Test thiếu SQL thực, chưa chạy trên final HEAD hoặc skip không phải PASS.
