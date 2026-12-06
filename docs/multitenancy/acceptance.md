@@ -64,6 +64,15 @@ kiểm chứng tích hợp CI thuộc các mốc tiếp theo.
 | MT-DATA-03 | **LOCAL_VERIFIED** | Hai request cùng version chờ cùng khóa SQL, một commit và một 409. Lỗi ở audit rollback cả dữ liệu lẫn audit. Thu hồi quyền chờ qua commit khi phiên Control Plane vẫn giữ khóa; request sau thu hồi bị từ chối. [MT-05B](../evidence/MT-05B/closeout.md) |
 | MT-DATA-04 | **PARTIAL_LOCAL_VERIFIED** | Audit Create/Update/Delete ghi actor, owner, tenant, tổ chức, client và version đúng catalog. Lookup có bằng chứng ở MT-05A; export thuộc phạm vi kiểm chứng tiếp theo nếu mở surface này. [MT-05B](../evidence/MT-05B/closeout.md) |
 
+## Bằng chứng local MT-06
+
+| ID | Trạng thái | Tình huống đã kiểm chứng |
+| --- | --- | --- |
+| MT-SDK-01 | **LOCAL_VERIFIED** | SDK .NET và TypeScript từ hợp đồng tenant chạy với một Control Plane và hai tenant catalog SQL Server có cùng Warehouse ID. Hai hồ sơ cùng subject đọc đúng catalog, token sai tenant hoặc sai OAuth client bị từ chối và role reference được kiểm tra theo revision trong từng tenant. |
+| MT-SDK-02 | **LOCAL_VERIFIED** | Chrome và native chạy A → B, refresh, logout/revoke, bản nháp offline và mở lại. Native resume từ vault DPAPI của B. Credential của A và phản hồi đến muộn bị loại khi đóng phiên. |
+
+Xem [closeout MT-06](../evidence/MT-06/closeout.md) cho lệnh và giới hạn kiểm chứng.
+
 ## Trạng thái acceptance sau MT-01A (2026-12-06)
 
 MT-01A chỉ kiểm chứng **schema Control Plane trên SQL Server thật** tại PR HEAD `4f5925b9`, merge `fffab2f8`. [Hồ sơ closeout](../evidence/MT-01A/closeout.md).
