@@ -1,8 +1,17 @@
-﻿# Hướng dẫn làm việc trong serenity-api
+﻿# Hướng dẫn làm việc trong serenity-api-multi-tenant
+
+## Quy tắc riêng của dự án multi-tenant
+
+- **Đọc trước:** [README](README.md), [ADR-007](docs/decisions/ADR-007-tenant-per-database.md), [architecture](docs/multitenancy/architecture.md), [roadmap](docs/multitenancy/roadmap.md), [acceptance](docs/multitenancy/acceptance.md) và [impact inventory](docs/multitenancy/impact-inventory.md).
+- **Topology không được đổi ngầm:** một System → Organizations → Tenants; **database-per-tenant**, một Control Plane registry; không dùng shared-row TenantId như giải pháp thay thế. Một host, 0 Serenity core patch là mục tiêu.
+- **Chưa có tenant runtime ở MT-00:** phải ghi NOT_IMPLEMENTED/NOT_VERIFIED. Không nhận là tenant-safe chỉ vì build/test baseline xanh.
+- **Deny-by-default:** server kiểm chứng tenant, active membership, roles/revisions, client/token binding trước khi route DB. Cấm fallback database, arbitrary tenant header/connection string, global-super-admin bypass data-plane, cache cross tenant.
+- **PR code độc lập:** từng MT-01A…MT-08, có tests trên **một control + ít nhất hai tenant SQL Server databases** và lỗi quyền âm tính; migration thật có backup/restore/cutover. Không tự merge.
+- **Tài liệu SAPI gốc là lịch sử:** không sửa closeout hay CI evidence nguồn thành PASS đa tenant. Chỉ cập nhật acceptance/evidence khi có receipts tại HEAD của repo này.
 
 ## Bối cảnh và phạm vi
 
-Repository thuộc dự án `serenity-v10-api`. Đọc [README](README.md), [owner decisions](docs/decisions/owner-decisions.md), [architecture](docs/architecture/overview.md), increment đang được giao và các ADR liên quan trước khi sửa.
+Repository thuộc dự án `serenity-v10-api-multi-tenant`; nền tảng nhập từ `serenity-api` tại commit `288a1c714e9f`. Đọc [README](README.md), [owner decisions](docs/decisions/owner-decisions.md), [architecture](docs/architecture/overview.md), increment đang được giao và các ADR liên quan trước khi sửa.
 
 Chủ dự án đã chấp thuận kiến trúc nền. Tiếp tục thực hiện các bước cần thiết nằm trong nhiệm vụ được giao, gồm phân tích, sửa, kiểm chứng, commit và chuẩn bị PR khi phù hợp; không xin lại phép cho các quyết định đã được chấp thuận. Một yêu cầu cập nhật tài liệu không tự mở rộng thành yêu cầu triển khai toàn bộ roadmap.
 
