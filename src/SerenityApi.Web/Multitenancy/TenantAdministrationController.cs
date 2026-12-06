@@ -9,7 +9,7 @@ using SerenityApi.Authentication;
 namespace SerenityApi.Multitenancy;
 
 [Route("api/v1/TenantAdministration")]
-[ApiExplorerSettings(IgnoreApi = true)]
+[ApiExplorerSettings(GroupName = "tenant")]
 [Authorize(AuthenticationSchemes = OpenIddictValidationAspNetCoreDefaults.AuthenticationScheme)]
 [EnableCors(ProofAuthentication.WebProbeCorsPolicy)]
 [IgnoreAntiforgeryToken]
@@ -17,7 +17,7 @@ public sealed partial class TenantAdministrationController : Controller
 {
     [HttpGet("Members")]
     public Task<IActionResult> Members([FromQuery] int after, CancellationToken cancellationToken) =>
-        after < 0 ? Task.FromResult<IActionResult>(BadRequest()) :
+        !ModelState.IsValid || after < 0 ? Task.FromResult<IActionResult>(BadRequest()) :
             ExecuteAsync(session => session.MembersAsync(after), cancellationToken);
 
     [HttpGet("Members/{userId:int}")]
@@ -26,7 +26,7 @@ public sealed partial class TenantAdministrationController : Controller
 
     [HttpGet("Roles")]
     public Task<IActionResult> Roles([FromQuery] int after, CancellationToken cancellationToken) =>
-        after < 0 ? Task.FromResult<IActionResult>(BadRequest()) :
+        !ModelState.IsValid || after < 0 ? Task.FromResult<IActionResult>(BadRequest()) :
             ExecuteAsync(session => session.RolesAsync(after), cancellationToken);
 
     [HttpGet("Roles/{roleId:int}")]

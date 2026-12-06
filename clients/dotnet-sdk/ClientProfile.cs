@@ -13,6 +13,12 @@ public sealed class ClientProfile
 {
     public ClientProfile(Uri authority, string clientId, IEnumerable<string> scopes, Uri redirectUri,
         ClientCallbackKind callbackKind = ClientCallbackKind.Web)
+        : this(authority, clientId, scopes, redirectUri, callbackKind, tenantId: null)
+    {
+    }
+
+    public ClientProfile(Uri authority, string clientId, IEnumerable<string> scopes, Uri redirectUri,
+        ClientCallbackKind callbackKind, Guid? tenantId)
     {
         ArgumentNullException.ThrowIfNull(authority);
         ArgumentNullException.ThrowIfNull(redirectUri);
@@ -36,6 +42,9 @@ public sealed class ClientProfile
         Scopes = Array.AsReadOnly(requestedScopes);
         RedirectUri = redirectUri;
         CallbackKind = callbackKind;
+        if (tenantId == Guid.Empty)
+            throw new ArgumentException("A non-empty tenant ID is required.", nameof(tenantId));
+        TenantId = tenantId;
     }
 
     public Uri Authority { get; }
@@ -43,11 +52,17 @@ public sealed class ClientProfile
     public IReadOnlyList<string> Scopes { get; }
     public Uri RedirectUri { get; }
     public ClientCallbackKind CallbackKind { get; }
+    public Guid? TenantId { get; }
+
+    public ClientProfile WithTenant(Guid tenantId) => new(Authority, ClientId, Scopes, RedirectUri, CallbackKind, tenantId);
 
     public string SessionPartition(string subject)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(subject);
-        return JsonSerializer.Serialize(new[] { Authority.GetLeftPart(UriPartial.Authority), ClientId, subject });
+        var authority = Authority.GetLeftPart(UriPartial.Authority);
+        return JsonSerializer.Serialize(TenantId is { } tenant
+            ? new[] { authority, ClientId, tenant.ToString("D"), subject }
+            : new[] { authority, ClientId, subject });
     }
 
     private static bool IsValidRedirect(Uri redirect, ClientCallbackKind kind) => kind switch

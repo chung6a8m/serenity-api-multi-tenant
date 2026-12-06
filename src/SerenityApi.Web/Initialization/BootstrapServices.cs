@@ -99,7 +99,13 @@ internal static class BootstrapServices
         public void PopulateFeature(IEnumerable<ApplicationPart> parts, ControllerFeature feature)
         {
             if (tenantMode)
+            {
                 feature.Controllers.Remove(typeof(WarehouseEndpoint).GetTypeInfo());
+                feature.Controllers.Remove(typeof(AdministrationReadEndpoint).GetTypeInfo());
+                feature.Controllers.Remove(typeof(AdministrationUserWriteEndpoint).GetTypeInfo());
+                feature.Controllers.Remove(typeof(AdministrationRoleWriteEndpoint).GetTypeInfo());
+                feature.Controllers.Remove(typeof(AdministrationPermissionWriteEndpoint).GetTypeInfo());
+            }
             else
             {
                 feature.Controllers.Remove(typeof(TenantWarehouseEndpoint).GetTypeInfo());

@@ -5,6 +5,7 @@ using System.Net;
 using System.Security.Cryptography;
 using System.Text;
 using Duende.IdentityModel.Client;
+using Microsoft.AspNetCore.WebUtilities;
 using SerenityApi.Sdk;
 
 namespace SerenityApi.DotnetProbe;
@@ -18,15 +19,19 @@ internal static class NativeAuthorization
         var clientId = Environment.GetEnvironmentVariable("SAPI_PROBE_CLIENT_ID");
         var redirect = Environment.GetEnvironmentVariable("SAPI_PROBE_REDIRECT_URI");
         var scopes = Environment.GetEnvironmentVariable("SAPI_PROBE_SCOPES");
+        var tenant = Environment.GetEnvironmentVariable("SAPI_PROBE_TENANT_ID");
+        Guid? tenantId = tenant is null ? null : Guid.TryParseExact(tenant, "D", out var id) && id != Guid.Empty
+            ? id : throw new ArgumentException("Configure a non-empty tenant UUID.");
         if (clientId is not null || redirect is not null || scopes is not null)
         {
             if (clientId is null || scopes is null || !Uri.TryCreate(redirect, UriKind.Absolute, out var callback))
                 throw new ArgumentException("Configure client ID, scopes and loopback callback together.");
             return new(authority, clientId, scopes.Split(' ', StringSplitOptions.RemoveEmptyEntries),
-                callback, ClientCallbackKind.Native);
+                callback, ClientCallbackKind.Native, tenantId);
         }
 
-        return DevelopmentProfile(authority, write);
+        var profile = DevelopmentProfile(authority, write);
+        return tenantId is { } selected ? profile.WithTenant(selected) : profile;
     }
 
     internal static ClientProfile DevelopmentProfile(Uri authority, bool write) =>
@@ -64,7 +69,7 @@ internal static class NativeAuthorization
     }
 
     internal static async Task<TokenSet> RotateAsync(HttpClient http, ClientProfile profile, string previous,
-        WindowsRefreshTokenStore? store)
+        WindowsRefreshTokenStore? store, bool save = true)
     {
         // Once sent, this refresh credential may be consumed even if no response arrives.
         store?.Clear();
@@ -77,7 +82,8 @@ internal static class NativeAuthorization
         }));
         if (string.Equals(previous, replacement.RefreshToken, StringComparison.Ordinal))
             throw new ReauthenticationRequiredException();
-        store?.Save(replacement.RefreshToken);
+        if (save)
+            store?.Save(replacement.RefreshToken);
         return replacement;
     }
 
@@ -148,6 +154,8 @@ internal static class NativeAuthorization
         var authorize = new RequestUrl(new Uri(profile.Authority, "/connect/authorize").AbsoluteUri).CreateAuthorizeUrl(
             clientId: profile.ClientId, responseType: "code", scope: string.Join(' ', profile.Scopes), redirectUri: redirect.AbsoluteUri,
             state: state, codeChallenge: challenge, codeChallengeMethod: "S256", prompt: "login");
+        if (profile.TenantId is { } tenant)
+            authorize = QueryHelpers.AddQueryString(authorize, "tenant", tenant.ToString("D"));
         if (openBrowser is not null)
         {
             openBrowser(new Uri(authorize));

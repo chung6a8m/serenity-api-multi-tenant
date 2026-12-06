@@ -64,7 +64,7 @@ public partial class Program
         if ((reconcile || bootstrap) && !managedEnabled)
             throw new InvalidOperationException("This operator command requires the managed host profile.");
         var authenticationEnabled = proofEnabled || managedEnabled;
-        if (export && (!proofEnabled || tenantMode))
+        if (export && !proofEnabled)
             throw new InvalidOperationException("OpenAPI export requires the Development authentication proof profile.");
         if (authenticationEnabled)
         {
@@ -224,6 +224,9 @@ public partial class Program
             app.MapGet("/openapi/api-v1.json", async () =>
                 Results.Text(await ApiOpenApiDocument.BuildJsonAsync(app), "application/json"));
         }
+        if (authenticationEnabled && tenantMode)
+            app.MapGet("/openapi/tenant-v1.json", async () =>
+                Results.Text(await ApiOpenApiDocument.BuildJsonAsync(app), "application/json"));
         if (export)
         {
             await File.WriteAllTextAsync(args[1], await ApiOpenApiDocument.BuildJsonAsync(app));

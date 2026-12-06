@@ -85,6 +85,25 @@ test('fail generation when an operation cannot be represented', () => {
   assert.throws(() => generate(doc), /parameters/i);
 });
 
+test('generate typed path and optional query arguments for the tenant SDKs', () => {
+  const doc = contract();
+  const operation = doc.paths['/api/v1/fixture'].post;
+  delete doc.paths['/api/v1/fixture'];
+  doc.paths['/api/v1/fixture/{id}'] = { post: operation };
+  operation.parameters = [
+    { name: 'id', in: 'path', required: true, schema: { type: 'integer' } },
+    { name: 'search', in: 'query', schema: { type: 'string' } }
+  ];
+  const sdk = generate(doc, undefined, { dotnetNamespace: 'SerenityApi.Sdk.Tenant' });
+  assert.match(sdk.typescript, /fixture\(id: number, body: Payload, query: \{ search\?: string; \} = \{\}/);
+  assert.match(sdk.typescript, /encodeURIComponent\(id\)/);
+  assert.match(sdk.typescript, /parameters\.append\("search", String\(query\.search\)\)/);
+  assert.match(sdk.dotnet, /FixtureAsync\(int id, Payload body, string\? search = null,/);
+  assert.match(sdk.dotnet, /Uri\.EscapeDataString\(searchValue\)/);
+  operation.parameters[0].name = 'roleId';
+  assert.throws(() => generate(doc), /parameters/i);
+});
+
 test('do not discard schema dialect or literal values during compatibility review', () => {
   const baseline = contract();
   baseline.components.schemas.Payload.properties.Rule = { const: { title: 'initial' } };

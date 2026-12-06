@@ -34,11 +34,11 @@ export class RoleReferenceCache {
     pending?.controller.abort();
   }
 
-  get(): Promise<RoleCatalog> {
+  get(allowFreshSnapshot = true): Promise<RoleCatalog> {
     const client = this.#client;
     if (!client) return Promise.reject(new ApiProtocolError('No authenticated role reference client'));
     const snapshot = this.#snapshot;
-    if (snapshot && this.now() - snapshot.loadedAt < 30_000) return Promise.resolve(snapshot.rows);
+    if (allowFreshSnapshot && snapshot && this.now() - snapshot.loadedAt < 30_000) return Promise.resolve(snapshot.rows);
     if (this.#pending) return this.#pending.result;
 
     const epoch = this.#epoch;

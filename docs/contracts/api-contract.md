@@ -2,6 +2,8 @@
 
 ## 1. Trạng thái và phạm vi
 
+Host bật multi-tenancy dùng [hợp đồng và SDK tenant v1](tenant-v1.md). Các mục dưới mô tả profile một tenant của baseline.
+
 Tài liệu này mô tả hợp đồng API v1 để triển khai theo từng increment. [OpenAPI v1](api-v1.openapi.json) liệt kê các operation hiện có trong profile Development proof. [OpenAPI thí điểm](warehouse-proof.openapi.json) và [payload HTTP SAPI-00C](../evidence/SAPI-00C/warehouse-http.json) lưu lại proof đọc Warehouse trước đó. Baseline là .NET 10, Serenity 10.12.0 và mã Serene trong cùng commit `96f7432b8a8616bc545c010dcc47346d38a6c21b`. Nguồn seed thực tế được ghi tại [upstream baseline](../references/upstream-baseline.md).
 
 CRUD nghiệp vụ đi qua `ServiceEndpoint` → Row → request handler → behavior → `IUnitOfWork` của Serenity. Mục tiêu là dùng NuGet nguyên bản và không vá core. Frontend có thể chọn UI, runtime, hệ thống build và lịch phát hành riêng; chỉ phụ thuộc vào hợp đồng HTTP đã phát hành. Tài liệu về [tích hợp client](client-integration.md) và [vòng đời xác thực](../security/authentication-lifecycle.md) bổ sung các quy tắc trong tài liệu này.

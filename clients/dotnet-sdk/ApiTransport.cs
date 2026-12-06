@@ -31,6 +31,8 @@ public sealed class ApiTransport : IDisposable
     private readonly HttpClient client;
     private readonly Uri baseAddress;
     private readonly Func<CancellationToken, ValueTask<string>> accessToken;
+    private readonly Action<HttpStatusCode>? onFailure;
+    private readonly CancellationToken lifetime;
 
     public ApiTransport(Uri baseAddress, Func<CancellationToken, ValueTask<string>> accessToken,
         TimeSpan? timeout = null)
@@ -38,11 +40,14 @@ public sealed class ApiTransport : IDisposable
     {
     }
 
-    internal ApiTransport(HttpClient client, Func<CancellationToken, ValueTask<string>> accessToken)
+    internal ApiTransport(HttpClient client, Func<CancellationToken, ValueTask<string>> accessToken,
+        Action<HttpStatusCode>? onFailure = null, CancellationToken lifetime = default)
     {
         baseAddress = RequireHttps(client.BaseAddress, nameof(client));
         this.client = client;
         this.accessToken = accessToken;
+        this.onFailure = onFailure;
+        this.lifetime = lifetime;
     }
 
     public void Dispose() => client.Dispose();
@@ -75,6 +80,9 @@ public sealed class ApiTransport : IDisposable
     public async Task<T> SendAsync<T>(string method, string path, object? body = null,
         CancellationToken cancellationToken = default)
     {
+        using var linked = lifetime.CanBeCanceled ? CancellationTokenSource.CreateLinkedTokenSource(lifetime, cancellationToken) : null;
+        cancellationToken = linked?.Token ?? cancellationToken;
+        cancellationToken.ThrowIfCancellationRequested();
         if (!path.StartsWith('/') || path.StartsWith("//", StringComparison.Ordinal) ||
             path.Contains('\\') || path.Contains('#'))
             throw new ArgumentException("Expected an origin-relative API path", nameof(path));
@@ -99,6 +107,7 @@ public sealed class ApiTransport : IDisposable
         if (!response.IsSuccessStatusCode)
         {
             var error = canReadJson ? await ReadErrorAsync(response.Content, cancellationToken).ConfigureAwait(false) : null;
+            onFailure?.Invoke(response.StatusCode);
             throw new ApiError(response.StatusCode, error, Header(response, "WWW-Authenticate"), Header(response, "Retry-After"));
         }
         if (!isJson)
@@ -108,9 +117,12 @@ public sealed class ApiTransport : IDisposable
 
         try
         {
-            var options = typeof(T) == typeof(AdminPermissionTreeResponse) ? PermissionTreeJson : JsonSerializerOptions.Default;
-            return await response.Content.ReadFromJsonAsync<T>(options, cancellationToken)
+            var options = typeof(T) == typeof(AdminPermissionTreeResponse) || typeof(T) == typeof(Tenant.TenantPermissionTreeResult)
+                ? PermissionTreeJson : JsonSerializerOptions.Default;
+            var result = await response.Content.ReadFromJsonAsync<T>(options, cancellationToken)
                 .ConfigureAwait(false) ?? throw new ApiProtocolError("API response is missing a JSON payload");
+            cancellationToken.ThrowIfCancellationRequested();
+            return result;
         }
         catch (JsonException)
         {
