@@ -1,0 +1,239 @@
+{
+  "reviewedAt": "2026-12-07T00:04:48.1378956+07:00",
+  "main": "cbe124019792d7a73e053e33da8dd5f7b3147e43",
+  "review": "existing evidence only",
+  "packages": [
+    {
+      "filesVerified": 140,
+      "prefix": "artifacts/production-readiness/target-staging-step01-c8428f9",
+      "source": "c8428f91305e27c7699b8bc4d6577867191d5bf7",
+      "changesToMain": [
+        "docs/evidence/target-staging-step01/closeout.md",
+        "docs/evidence/target-staging-step02/closeout.md",
+        "docs/evidence/target-staging-step03/closeout.md",
+        "docs/evidence/target-staging-step03/preflight.json",
+        "docs/evidence/target-staging-step04/closeout.md",
+        "docs/evidence/target-staging-step04/rehearsal.json",
+        "docs/multitenancy/production-readiness.md",
+        "docs/superpowers/plans/2026-12-06-target-staging-verification.md"
+      ]
+    },
+    {
+      "filesVerified": 140,
+      "prefix": "artifacts/production-readiness/target-staging-step2-31e08e2",
+      "source": "31e08e20bd5635bc00e6d28cf4ed943eff2869ed",
+      "changesToMain": [
+        "docs/evidence/target-staging-step02/closeout.md",
+        "docs/evidence/target-staging-step03/closeout.md",
+        "docs/evidence/target-staging-step03/preflight.json",
+        "docs/evidence/target-staging-step04/closeout.md",
+        "docs/evidence/target-staging-step04/rehearsal.json",
+        "docs/multitenancy/production-readiness.md"
+      ]
+    },
+    {
+      "filesVerified": 140,
+      "prefix": "artifacts/production-readiness/target-staging-step04-d1aa515",
+      "source": "d1aa515febafc9a4300cada2a215b28616a37282",
+      "changesToMain": [
+        "docs/evidence/target-staging-step04/closeout.md",
+        "docs/evidence/target-staging-step04/rehearsal.json",
+        "docs/multitenancy/production-readiness.md"
+      ]
+    }
+  ],
+  "verifiedArtifacts": [
+    {
+      "step": "0",
+      "path": "artifacts/production-readiness/target-staging-step01-c8428f9/host/package-manifest.json",
+      "sha256": "528C9B44D005C187EC90077C866418CA2C636210B21C097512A21D0C954CCDF4"
+    },
+    {
+      "step": "0",
+      "path": "artifacts/production-readiness/target-staging-step01-c8428f9/host/publish/SerenityApi.Web.dll",
+      "sha256": "C55AE7ACC7537CD1D8A7C06AD059A3D662CD6FE88EB4F8B4B70317B2E56A1550"
+    },
+    {
+      "step": "1",
+      "path": "artifacts/production-readiness/target-staging-step01-c8428f9/lab-attempt2.txt",
+      "sha256": "06B68520A3DA8A3E62B0AE6C9751FAA417CAF4A0D5AFB4106BAE6C99B69610A7"
+    },
+    {
+      "step": "1",
+      "path": "artifacts/production-readiness/target-staging-step01-c8428f9/lab-negative.txt",
+      "sha256": "94745F478930A6DD4934A3615B13E1BAC2315842587A5A291FF9E017A42EE653"
+    },
+    {
+      "step": "1",
+      "path": "artifacts/production-readiness/target-staging-step01-c8428f9/lab-fence.txt",
+      "sha256": "411C20968DDECEB2FA9D32DA8AED8FE7935EEDC365F5D43C4BDAB034C7B2BA03"
+    },
+    {
+      "step": "1",
+      "path": "artifacts/production-readiness/target-staging-step01-c8428f9/diagnostic-host/SerenityApi.Web.dll",
+      "sha256": "28508757EE55287D025A11609B3BFBE26D2E43AEAFFF8448766C335923065CD7"
+    },
+    {
+      "step": "2",
+      "path": "artifacts/production-readiness/target-staging-step2-31e08e2/host/package-manifest.json",
+      "sha256": "1476572A76E9EDD9B6716CE2B6C2413907FFC07D5ACB473F3ED099F30593A859"
+    },
+    {
+      "step": "2",
+      "path": "artifacts/production-readiness/target-staging-step2-31e08e2/host/publish/SerenityApi.Web.dll",
+      "sha256": "9C294D11E7AC23E13E33E1BCE9DE3EAA93571451883887053E13E96FF4BFCA8D"
+    },
+    {
+      "step": "2",
+      "path": "artifacts/production-readiness/target-staging-step2-31e08e2/web-native-ab-attempt1.txt",
+      "sha256": "B6E38C84C9D666EB123F372A92F8B9F95D10E38C11FE12FA2A12F6B398E935AA"
+    },
+    {
+      "step": "2",
+      "path": "artifacts/production-readiness/target-staging-step2-31e08e2/auth05-attempt1.txt",
+      "sha256": "C762B7BC6221A2685459C5641BF6588D873F8FFDDAF6480EE80AC2C9E27F1C73"
+    },
+    {
+      "step": "2",
+      "path": "artifacts/production-readiness/target-staging-step2-31e08e2/ingress-quota-attempt1.txt",
+      "sha256": "D9F99E3904DCBB93B8B4DA9AC3459C70BB3519A21E6FBEF40CB565A153577983"
+    },
+    {
+      "step": "3",
+      "path": "artifacts/production-readiness/target-staging-step03-6accc74/preflight.json",
+      "sha256": "148DED0FC8436E97F5BF8B4E22F5A883A63CE395E784530BB44FE9D985B9C764"
+    },
+    {
+      "step": "3",
+      "path": "docs/evidence/target-staging-step03/preflight.json",
+      "sha256": "ECFF85B5BAC889EA10E094CC6E988672573830CD0B052C0D6CAABD1C908E6C86"
+    },
+    {
+      "step": "3",
+      "path": "artifacts/production-readiness/stage5-0f5c38d/operations-attempt1.txt",
+      "sha256": "37C4F61DF2947736A0136134AFB4BEF4D8C328BB08A6D40FD76FE0ED7A1E1CAC"
+    },
+    {
+      "step": "3",
+      "path": "artifacts/production-readiness/stage5-0f5c38d/receiver-attempt1.jsonl",
+      "sha256": "7ADF74D3CCB5F45BF6D8E3EFC56255E9D8DE6396767781507F9E70442CFDD10C"
+    },
+    {
+      "step": "4",
+      "path": "artifacts/production-readiness/target-staging-step04-d1aa515/host/package-manifest.json",
+      "sha256": "AC71C26AD1533EE01552930CE0DBBEDBEB6B688E55232E98D1BBC92FD4DE5228"
+    },
+    {
+      "step": "4",
+      "path": "artifacts/production-readiness/target-staging-step04-d1aa515/host/publish/SerenityApi.Web.dll",
+      "sha256": "56736D7400BB8569117C8431424F3417AB6523D63FAADF263C03A267DD59E59E"
+    },
+    {
+      "step": "4",
+      "path": "artifacts/production-readiness/target-staging-step04-d1aa515/control-attempt1.txt",
+      "sha256": "1696FD1D9AF8C88E5DAD470A885288821D6EC0720F623F6ADD03B6E38CA897F8"
+    },
+    {
+      "step": "4",
+      "path": "artifacts/production-readiness/target-staging-step04-d1aa515/control-attempt2.txt",
+      "sha256": "1928E7A3A1FEBC3CCE643AF38700F16C1CE68628BF1285CD6E8F77D72B68427A"
+    },
+    {
+      "step": "4",
+      "path": "artifacts/production-readiness/target-staging-step04-d1aa515/tenant-a-attempt2.txt",
+      "sha256": "8FD1A0B9D4A491CD575F8EF3F2D19E8FB219D5C83E2AC87B0354FB2D3919B2A6"
+    },
+    {
+      "step": "4",
+      "path": "artifacts/production-readiness/target-staging-step04-d1aa515/before-attempt1.txt",
+      "sha256": "F7BFD75C94E64BC9A3AA42F295FEAF2BFA80DF777B129DF3D847F81DA114E9CF"
+    },
+    {
+      "step": "4",
+      "path": "artifacts/production-readiness/target-staging-step04-d1aa515/after-attempt1.txt",
+      "sha256": "F67910E02AB8DC35BB00B2CE0CACBCD8AF9A186687B929EA6BEF5DBDE3764769"
+    },
+    {
+      "step": "4",
+      "path": "artifacts/production-readiness/target-staging-step04-d1aa515/post-watermark-ledger.json",
+      "sha256": "546832422830E8D604DC98E66F47859B47E139019A98B51BD751FA543B17DF45"
+    },
+    {
+      "step": "4",
+      "path": "artifacts/production-readiness/target-staging-step04-d1aa515/managed-stage2-initial.mjs",
+      "sha256": "19E106598AE2B244DC2658BF585A70A1A11C8D89E80C32AE551FFBF418494902"
+    },
+    {
+      "step": "4",
+      "path": "artifacts/production-readiness/target-staging-step04-d1aa515/managed-stage2.mjs",
+      "sha256": "A5ACC7F16C17375B6B8E88189A9CAAADB72FFB8AEDBE7CDCFAA84C4B7991B88F"
+    },
+    {
+      "step": "4",
+      "path": "artifacts/production-readiness/target-staging-step04-d1aa515/cutover-stage4.mjs",
+      "sha256": "15E6F390AAB73F0AD6EBD15EC75A15E1FDC091B0026207D0754BDF387881880F"
+    },
+    {
+      "step": "4",
+      "path": "docs/evidence/target-staging-step04/rehearsal.json",
+      "sha256": "5F16BF2C8723F302070AB693432ACA5F2C2464AE505B4793FA7947D063A6ABC2"
+    }
+  ],
+  "hostedCi": [
+    {
+      "source": "c8428f91305e27c7699b8bc4d6577867191d5bf7",
+      "status": "in_progress",
+      "conclusion": "",
+      "url": "https://github.com/chung6a8m/serenity-api-multi-tenant/actions/runs/47664986010",
+      "jobs": [
+        {
+          "name": "windows-clients",
+          "status": "in_progress",
+          "conclusion": ""
+        },
+        {
+          "name": "bootstrap",
+          "status": "completed",
+          "conclusion": "success"
+        }
+      ]
+    },
+    {
+      "source": "d1aa515febafc9a4300cada2a215b28616a37282",
+      "status": "in_progress",
+      "conclusion": "",
+      "url": "https://github.com/chung6a8m/serenity-api-multi-tenant/actions/runs/47675026687",
+      "jobs": [
+        {
+          "name": "bootstrap",
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "name": "windows-clients",
+          "status": "in_progress",
+          "conclusion": ""
+        }
+      ]
+    },
+    {
+      "source": "cbe124019792d7a73e053e33da8dd5f7b3147e43",
+      "status": "in_progress",
+      "conclusion": "",
+      "url": "https://github.com/chung6a8m/serenity-api-multi-tenant/actions/runs/47676496681",
+      "jobs": [
+        {
+          "name": "windows-clients",
+          "status": "in_progress",
+          "conclusion": ""
+        },
+        {
+          "name": "bootstrap",
+          "status": "in_progress",
+          "conclusion": ""
+        }
+      ]
+    }
+  ],
+  "visibleGitHubEnvironments": []
+}
