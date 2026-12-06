@@ -43,6 +43,8 @@ internal static class ProofAuthentication
     internal static void AddProofAuthentication(this IServiceCollection services, ManagedAuthenticationKeys? managedKeys = null,
         bool enableProofClient = true, IReadOnlyDictionary<string, ManagedClientRegistration>? managedClients = null)
     {
+        services.TryAddSingleton(provider =>
+            new TenantMode(provider.GetRequiredService<IConfiguration>().GetValue<bool>("MultiTenancy:Enabled")));
         managedKeys?.RegisterDataProtection(services);
         if (!enableProofClient)
         {

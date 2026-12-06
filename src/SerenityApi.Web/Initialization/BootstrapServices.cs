@@ -4,6 +4,9 @@ using SerenityApi.Administration;
 using SerenityApi.AppServices;
 using SerenityApi.Multitenancy;
 using SerenityApi.Warehouse;
+using Microsoft.AspNetCore.Mvc.ApplicationParts;
+using Microsoft.AspNetCore.Mvc.Controllers;
+using System.Reflection;
 
 namespace SerenityApi.Initialization;
 
@@ -11,6 +14,7 @@ internal static class BootstrapServices
 {
     public static void AddBootstrapServices(this IServiceCollection services, IConfiguration configuration)
     {
+        var tenantMode = new TenantMode(configuration.GetValue<bool>("MultiTenancy:Enabled"));
         var mvc = services.AddControllersWithViews(options =>
         {
             options.Filters.Add<AutoValidateAntiforgeryTokenAttribute>();
@@ -23,6 +27,8 @@ internal static class BootstrapServices
             foreach (var part in manager.ApplicationParts.OfType<Microsoft.AspNetCore.Mvc.ApplicationParts.AssemblyPart>()
                 .Where(part => part.Assembly != app).ToArray())
                 manager.ApplicationParts.Remove(part);
+            if (!tenantMode.Enabled)
+                manager.FeatureProviders.Add(new LegacyControllerFilter());
         });
         services.AddApplicationPartsTypeSource(tryPartRecovery: false);
         services.AddServiceEndpointConventions();
@@ -30,7 +36,7 @@ internal static class BootstrapServices
         services.Configure<UserEntityOptions>(options => options.RowType = typeof(UserRow));
         services.Configure<ConnectionStringOptions>(configuration.GetSection("ConnectionStrings"));
         services.AddSingleton<TenantIdentity>();
-        services.AddSingleton(new TenantMode(configuration.GetValue<bool>("MultiTenancy:Enabled")));
+        services.AddSingleton(tenantMode);
         services.AddHttpContextAccessor();
         services.AddSingleton<TenantDatabaseMap>();
         services.AddScoped<TenantConnectionResolver>();
@@ -87,6 +93,12 @@ internal static class BootstrapServices
         services.AddLocalTextInitializer();
         services.AddSingleton<IImplicitBehaviorRegistry, BusinessImplicitBehaviorRegistry>();
         services.AddServiceHandlers();
+    }
+
+    private sealed class LegacyControllerFilter : IApplicationFeatureProvider<ControllerFeature>
+    {
+        public void PopulateFeature(IEnumerable<ApplicationPart> parts, ControllerFeature feature) =>
+            feature.Controllers.Remove(typeof(TenantAdministrationController).GetTypeInfo());
     }
 
     // Serenity instantiates implicit behaviors before checking their row metadata.
