@@ -41,7 +41,7 @@ Push-Location $repository
 try {
     $source = git rev-parse --verify HEAD
     if ($LASTEXITCODE -ne 0) { throw 'Cannot determine the source commit.' }
-    git diff --quiet --ignore-space-at-eol HEAD --
+    git diff --quiet --ignore-cr-at-eol HEAD --
     if ($LASTEXITCODE -gt 1) { throw 'Cannot determine the tracked worktree status.' }
     $trackedMatches = $LASTEXITCODE -eq 0
     $untracked = @(git ls-files --others --exclude-standard)

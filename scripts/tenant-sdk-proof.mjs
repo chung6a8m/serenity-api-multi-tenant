@@ -47,7 +47,7 @@ let stage = 'initialize SQL Server';
 let browser;
 
 function sql(database, statement) {
-  const result = spawnSync('sqlcmd', ['-S', server, '-d', database, '-E', '-C', '-I', '-b', '-l', '5', '-X1'],
+  const result = spawnSync('sqlcmd', ['-S', server, '-d', database, '-E', '-C', '-I', '-b', '-l', '5', '-X1', '-h', '-1', '-W'],
     { input: statement + '\nGO\n', encoding: 'utf8', windowsHide: true });
   if (result.status !== 0) {
     const number = /\bMsg (\d+)\b/.exec((result.stderr ?? '') + (result.stdout ?? ''))?.[1];
@@ -137,6 +137,8 @@ try {
     SET Permissions = JSON_MODIFY(Permissions, 'append $', 'scp:administration.read')
     WHERE ClientId IN ('${probes.join("','")}');
   `);
+  const actorId = Number(sql(control, `SET NOCOUNT ON; SELECT UserId FROM dbo.Users WHERE Username = '${user}';`).trim());
+  assert(Number.isInteger(actorId) && actorId > 0);
   for (const tenant of tenants) {
     stage = 'provision SQL catalog ' + tenant.letter;
     sql(control, `
@@ -320,10 +322,11 @@ try {
     const isA = tenant === a;
     sql(tenant.catalog, `
       IF (SELECT COUNT(*) FROM dbo.WarehouseMutationAudit) <> ${isA ? 3 : 1}
+        OR (SELECT COUNT(DISTINCT CorrelationId) FROM dbo.WarehouseMutationAudit) <> ${isA ? 3 : 1}
         OR (SELECT COUNT(*) FROM dbo.WarehouseMutationAudit WHERE Operation = 'Update') <> ${isA ? 1 : 0}
         OR (SELECT COUNT(*) FROM dbo.WarehouseMutationAudit WHERE Operation = 'Delete') <> ${isA ? 1 : 0}
         OR EXISTS (SELECT 1 FROM dbo.WarehouseMutationAudit WHERE TenantId <> '${tenant.id}'
-            OR OrganizationId <> '${tenant.organization}' OR ClientId <> 'sapi-web-probe'
+            OR OrganizationId <> '${tenant.organization}' OR ClientId <> 'sapi-web-probe' OR ActorUserId <> ${actorId}
             OR (Operation = 'Update' AND OwnerUserId IS NOT NULL)
             OR (Operation <> 'Update' AND (OwnerUserId IS NULL OR OwnerUserId <> ActorUserId))
             OR LEN(CorrelationId) = 0)
@@ -369,7 +372,7 @@ try {
   const nativePage = await (await browser.newContext()).newPage();
   let cli = native(a);
   await nativeSignIn(cli, nativePage, a);
-  await command(cli, 'show ' + warehouseId, 'Warehouse A');
+  await command(cli, 'show ' + warehouseId, 'Warehouse A race ');
   await command(cli, 'refresh', 'Refresh succeeded.');
   await command(cli, 'new', 'Ready.');
   await command(cli, 'set name Unsaved A', 'Ready.');
