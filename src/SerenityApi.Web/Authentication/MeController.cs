@@ -42,8 +42,31 @@ public sealed class MeController(ISqlConnections connections, IPermissionService
             return ApiBearer.InvalidTokenChallenge();
 
         if (HttpContext.Features.Get<TenantContext>() is { } tenant)
+        {
+            var store = HttpContext.RequestServices.GetRequiredService<TenantAclStore>();
+            TenantAclResult<string[]> snapshot;
+            try
+            {
+                snapshot = await SecurityAuthorityUnavailableException.ReadAsync(() =>
+                    store.ExecuteAsync(User, tenant, administration: false, expectedRevision: null,
+                        session => Task.FromResult(session.Permissions), cancellationToken));
+            }
+            catch (TenantAclException exception) when (exception.Status == StatusCodes.Status401Unauthorized)
+            {
+                return ApiBearer.InvalidTokenChallenge();
+            }
+
+            List<string> available = ["GetMe", "ListSessions", "RevokeAllSessions", "RevokeSession"];
+            if (snapshot.Data.Contains(TenantPermissions.Manage, StringComparer.Ordinal) &&
+                User.HasScope(ProofAuthentication.AdministrationReadScope))
+            {
+                available.AddRange(["ListTenantMembers", "RetrieveTenantMember", "ListTenantRoles", "RetrieveTenantRole", "ListTenantMemberRoles"]);
+                if (User.HasScope(ProofAuthentication.AdministrationWriteScope))
+                    available.AddRange(["CreateTenantRole", "UpdateTenantRole", "DeleteTenantRole", "AssignTenantMemberRoles"]);
+            }
             return new JsonResult(new TenantMeResponse(subject!, user.DisplayName, tenant.TenantId,
-                tenant.OrganizationId, [], ["GetMe", "ListSessions", "RevokeAllSessions", "RevokeSession"]), JSON.Defaults.Strict);
+                tenant.OrganizationId, TenantPermissions.VisibleTo(User, snapshot.Data), available.ToArray()), JSON.Defaults.Strict);
+        }
 
         var (visiblePermissions, operations) = ApiOperationCapabilities.ForCaller(User, permissions);
         var profile = new MeResponse(subject!, user.DisplayName, visiblePermissions, operations);

@@ -1,0 +1,193 @@
+﻿using Microsoft.Data.SqlClient;
+using Microsoft.EntityFrameworkCore;
+using OpenIddict.Abstractions;
+using SerenityApi.Authentication;
+using SerenityApi.Warehouse;
+using System.Security.Claims;
+using System.Text.Json;
+using static OpenIddict.Abstractions.OpenIddictConstants;
+
+namespace SerenityApi.Multitenancy;
+
+internal sealed class TenantAclException(int status) : Exception
+{
+    internal int Status { get; } = status;
+}
+
+internal static class TenantPermissions
+{
+    internal const string Manage = "TenantAdministration:Manage";
+    internal static readonly string[] Delegable =
+        [WarehousePermissionKeys.Read, WarehousePermissionKeys.Create, WarehousePermissionKeys.Update, WarehousePermissionKeys.Delete];
+
+    internal static bool CanDelegate(IReadOnlyCollection<string> actor, string permission) =>
+        Delegable.Contains(permission, StringComparer.Ordinal) && actor.Contains(permission, StringComparer.Ordinal);
+
+    internal static string[] VisibleTo(ClaimsPrincipal bearer, IEnumerable<string> permissions) =>
+        permissions.Where(key => key switch
+        {
+            Manage => bearer.HasScope(ProofAuthentication.AdministrationReadScope),
+            WarehousePermissionKeys.Read => bearer.HasScope(ProofAuthentication.WarehouseScope),
+            WarehousePermissionKeys.Create or WarehousePermissionKeys.Update or WarehousePermissionKeys.Delete =>
+                bearer.HasScope(ProofAuthentication.WarehouseScope) && bearer.HasScope(ProofAuthentication.WarehouseWriteScope),
+            _ => false
+        }).ToArray();
+}
+
+internal sealed record TenantAclResult<T>(long Revision, T Data);
+
+internal sealed class TenantAclStore(AuthDbContext database, TenantTokenAuthority authority)
+{
+    internal async Task<TenantAclResult<T>> ExecuteAsync<T>(ClaimsPrincipal user, TenantContext tenant,
+        bool administration, long? expectedRevision, Func<TenantAclSession, Task<T>> action, CancellationToken cancellation)
+    {
+        await using var transaction = await database.Database.BeginTransactionAsync(cancellation);
+        // Hold authority and epoch locks until the read or mutation commits.
+        if ((await authority.ValidateAsync(user, user.GetClaim(Claims.ClientId), cancellation))?.Context != tenant)
+            throw new TenantAclException(StatusCodes.Status401Unauthorized);
+
+        var epochs = expectedRevision.HasValue
+            ? database.Database.SqlQuery<long>($"""
+                SELECT Revision AS [Value] FROM platform.TenantAclVersions WITH (UPDLOCK, HOLDLOCK)
+                WHERE TenantId = {tenant.TenantId}
+                """)
+            : database.Database.SqlQuery<long>($"""
+                SELECT Revision AS [Value] FROM platform.TenantAclVersions WITH (HOLDLOCK)
+                WHERE TenantId = {tenant.TenantId}
+                """);
+        var revision = await epochs.SingleAsync(cancellation);
+        var permissions = await ReadPermissionsAsync(tenant, cancellation);
+        if (administration && !permissions.Contains(TenantPermissions.Manage, StringComparer.Ordinal))
+            throw new TenantAclException(StatusCodes.Status403Forbidden);
+        if (expectedRevision.HasValue && expectedRevision.Value != revision)
+            throw new TenantAclException(StatusCodes.Status409Conflict);
+
+        var session = new TenantAclSession(database, tenant, permissions, cancellation);
+        var data = await action(session);
+        if (expectedRevision.HasValue)
+            revision = await epochs.SingleAsync(cancellation);
+        await transaction.CommitAsync(expectedRevision.HasValue ? CancellationToken.None : cancellation);
+        return new(revision, data);
+    }
+
+    private Task<string[]> ReadPermissionsAsync(TenantContext tenant, CancellationToken cancellation) =>
+        database.Database.SqlQuery<string>($"""
+            SELECT grants.PermissionKey AS [Value]
+            FROM (
+                SELECT p.PermissionKey, 1 AS Effect FROM platform.TenantUserRoles AS r
+                INNER JOIN platform.TenantRolePermissions AS p ON p.TenantId = r.TenantId AND p.RoleId = r.RoleId
+                WHERE r.TenantId = {tenant.TenantId} AND r.UserId = {tenant.UserId}
+                UNION ALL
+                SELECT PermissionKey, CASE WHEN Granted = 1 THEN 1 ELSE -1 END
+                FROM platform.TenantUserPermissions WHERE TenantId = {tenant.TenantId} AND UserId = {tenant.UserId}
+            ) AS grants
+            GROUP BY grants.PermissionKey HAVING MIN(grants.Effect) = 1
+            """).OrderBy(key => key).ToArrayAsync(cancellation);
+}
+
+internal sealed record TenantMember(int UserId, string Username, string DisplayName);
+internal sealed record TenantRole(int RoleId, string Name);
+
+internal sealed partial class TenantAclSession(AuthDbContext database, TenantContext tenant, string[] permissions,
+    CancellationToken cancellation)
+{
+    internal string[] Permissions => permissions;
+    private Guid TenantId => tenant.TenantId;
+    private IQueryable<T> Query<T>(FormattableString sql) => database.Database.SqlQuery<T>(sql);
+    private async Task<int> WriteAsync(FormattableString sql)
+    {
+        try
+        {
+            return await database.Database.ExecuteSqlInterpolatedAsync(sql, cancellation);
+        }
+        catch (SqlException exception) when (exception.Number is 2601 or 2627)
+        {
+            throw new TenantAclException(StatusCodes.Status409Conflict);
+        }
+    }
+
+    internal Task<TenantMember[]> MembersAsync(int after) => Query<TenantMember>($"""
+        SELECT u.UserId, u.Username, u.DisplayName
+        FROM platform.TenantMemberships AS m INNER JOIN dbo.Users AS u ON u.UserId = m.UserId
+        WHERE m.TenantId = {TenantId} AND m.IsActive = 1 AND u.IsActive = 1 AND u.UserId > {after}
+        """).OrderBy(item => item.UserId).Take(100).ToArrayAsync(cancellation);
+
+    internal async Task<TenantMember> MemberAsync(int userId) => await Query<TenantMember>($"""
+        SELECT u.UserId, u.Username, u.DisplayName
+        FROM platform.TenantMemberships AS m WITH (HOLDLOCK)
+        INNER JOIN dbo.Users AS u WITH (HOLDLOCK) ON u.UserId = m.UserId
+        WHERE m.TenantId = {TenantId} AND m.IsActive = 1 AND u.IsActive = 1 AND u.UserId = {userId}
+        """).SingleOrDefaultAsync(cancellation) ?? throw Missing();
+
+    internal Task<TenantRole[]> RolesAsync(int after) => Query<TenantRole>($"""
+        SELECT RoleId, Name FROM platform.TenantRoles WHERE TenantId = {TenantId} AND RoleId > {after}
+        """).OrderBy(role => role.RoleId).Take(100).ToArrayAsync(cancellation);
+
+    internal async Task<TenantRole> RoleAsync(int roleId) => await Query<TenantRole>($"""
+        SELECT RoleId, Name FROM platform.TenantRoles WHERE TenantId = {TenantId} AND RoleId = {roleId}
+        """).SingleOrDefaultAsync(cancellation) ?? throw Missing();
+
+    internal async Task<TenantRole> CreateRoleAsync(string name)
+    {
+        await WriteAsync($"INSERT platform.TenantRoles (TenantId, Name) VALUES ({TenantId}, {name})");
+        return await Query<TenantRole>($"""
+            SELECT RoleId, Name FROM platform.TenantRoles WHERE TenantId = {TenantId} AND Name = {name}
+            """).SingleAsync(cancellation);
+    }
+
+    internal async Task<TenantRole> UpdateRoleAsync(int roleId, string name)
+    {
+        await RoleAsync(roleId);
+        await RequireDelegableRolesAsync([roleId]);
+        await WriteAsync($"UPDATE platform.TenantRoles SET Name = {name} WHERE TenantId = {TenantId} AND RoleId = {roleId}");
+        return new(roleId, name);
+    }
+
+    internal async Task<TenantRole> DeleteRoleAsync(int roleId)
+    {
+        var role = await RoleAsync(roleId);
+        await RequireDelegableRolesAsync([roleId]);
+        await WriteAsync($"DELETE platform.TenantRoles WHERE TenantId = {TenantId} AND RoleId = {roleId}");
+        return role;
+    }
+
+    internal async Task<int[]> MemberRolesAsync(int userId)
+    {
+        await MemberAsync(userId);
+        return await Query<int>($"""
+            SELECT RoleId AS [Value] FROM platform.TenantUserRoles WHERE TenantId = {TenantId} AND UserId = {userId}
+            """).OrderBy(id => id).ToArrayAsync(cancellation);
+    }
+
+    internal async Task<int[]> AssignRolesAsync(int userId, int[] roleIds)
+    {
+        var current = await MemberRolesAsync(userId);
+        var requested = JsonSerializer.Serialize(roleIds);
+        if (await Query<int>($"""
+            SELECT RoleId AS [Value] FROM platform.TenantRoles
+            WHERE TenantId = {TenantId} AND RoleId IN (SELECT CONVERT(int, [value]) FROM OPENJSON({requested}))
+            """).CountAsync(cancellation) != roleIds.Length)
+            throw Missing();
+        await RequireDelegableRolesAsync(current.Concat(roleIds));
+
+        await WriteAsync($"""
+            DELETE FROM platform.TenantUserRoles WHERE TenantId = {TenantId} AND UserId = {userId};
+            INSERT platform.TenantUserRoles (TenantId, UserId, RoleId)
+                SELECT {TenantId}, {userId}, CONVERT(int, [value]) FROM OPENJSON({requested});
+            """);
+        return roleIds;
+    }
+
+    private async Task RequireDelegableRolesAsync(IEnumerable<int> roleIds)
+    {
+        var ids = JsonSerializer.Serialize(roleIds.Distinct());
+        var grants = await Query<string>($"""
+            SELECT DISTINCT PermissionKey AS [Value] FROM platform.TenantRolePermissions
+            WHERE TenantId = {TenantId} AND RoleId IN (SELECT CONVERT(int, [value]) FROM OPENJSON({ids}))
+            """).ToArrayAsync(cancellation);
+        if (grants.Any(key => !TenantPermissions.CanDelegate(Permissions, key)))
+            throw new TenantAclException(StatusCodes.Status403Forbidden);
+    }
+
+    private static TenantAclException Missing() => new(StatusCodes.Status404NotFound);
+}

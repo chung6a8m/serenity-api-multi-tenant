@@ -53,6 +53,11 @@ internal sealed class OperationsHealth(IConfiguration configuration, ILogger<Ope
                     SELECT TOP (0) TenantId, ConnectionKey, Version FROM platform.Tenants;
                     SELECT TOP (0) TenantId, UserId, IsActive, Version FROM platform.TenantMemberships;
                     SELECT TOP (0) TenantId, ClientId, IsActive, Version FROM platform.TenantClients;
+                    SELECT TOP (0) TenantId, Revision FROM platform.TenantAclVersions;
+                    SELECT TOP (0) TenantId, RoleId FROM platform.TenantRoles;
+                    SELECT TOP (0) TenantId, UserId, RoleId FROM platform.TenantUserRoles;
+                    SELECT TOP (0) TenantId, RoleId, PermissionKey FROM platform.TenantRolePermissions;
+                    SELECT TOP (0) TenantId, UserId, PermissionKey, Granted FROM platform.TenantUserPermissions;
                     IF COALESCE(HAS_PERMS_BY_NAME(N'platform.TenantMemberships', 'OBJECT', 'UPDATE'), 0) <> 1
                         THROW 51045, 'Required tenant session write permissions are unavailable.', 1;
                 END
