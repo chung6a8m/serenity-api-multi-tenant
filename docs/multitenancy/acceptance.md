@@ -83,6 +83,16 @@ Xem [closeout MT-06](../evidence/MT-06/closeout.md) cho lệnh và giới hạn 
 
 Xem [closeout MT-07](../evidence/MT-07/closeout.md) cho lệnh, kiểm chứng xoay khóa và giới hạn.
 
+## Bằng chứng tích hợp MT-08
+
+| ID | Trạng thái | Tình huống đã kiểm chứng |
+| --- | --- | --- |
+| MT-DB-01/06, MT-DATA-01..04 | **LOCAL_VERIFIED** | Hai catalog A/B có cùng Warehouse ID và Code. Provisioning replay giữ receipt. Browser SDK ghi và đọc lại dữ liệu đúng catalog, xác minh 409 khi tranh version và 404 cho ID chỉ có ở tenant kia. SQL đối soát bốn commit trong process proof. Bộ SQL integration xác nhận overlap bằng hai request cùng chờ khóa và kiểm tra rollback khi audit lỗi. |
+| MT-SDK-01/02, MT-OPS-01/02 | **LOCAL_VERIFIED** | Chrome và native chạy trên cùng host publish với SQL A/B. Kiểm tra token/cache/draft theo tenant, refresh, DPAPI resume và revoke. Suspend/restore A không làm token A cũ sống lại. B vẫn đọc được trong cả hai trạng thái. |
+| MT-OPS-04 | **LOCAL_VERIFIED / CI_NOT_VERIFIED trong đợt nghiệm thu** | Bộ SQL tích hợp, client tenant A/B và web/native baseline chạy trên laptop. CI tổng hợp hai job SQL và Windows clients. Bằng chứng CI gắn với kết quả xác nhận của từng commit. |
+
+Xem [closeout MT-08](../evidence/MT-08/closeout.md) và [lệnh bàn giao](verification-handoff.md).
+
 ## Trạng thái acceptance sau MT-01A (2026-12-06)
 
 MT-01A chỉ kiểm chứng **schema Control Plane trên SQL Server thật** tại PR HEAD `4f5925b9`, merge `fffab2f8`. [Hồ sơ closeout](../evidence/MT-01A/closeout.md).

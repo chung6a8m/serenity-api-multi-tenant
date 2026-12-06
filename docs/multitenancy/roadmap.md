@@ -17,7 +17,7 @@
 | **MT-05B** | Warehouse Create/Update/Delete: transaction, optimistic version, audit, permission và fault recovery | 05A | **LOCAL_VERIFIED** · [receipt](../evidence/MT-05B/closeout.md) |
 | **MT-06** | OpenAPI + SDK .NET/TS + web/native probes: tenant-bound profile, switch/relogin, cache clearing, no credentials leaking | 02B, 04B, 05B | **LOCAL_VERIFIED** · [receipt](../evidence/MT-06/closeout.md) |
 | **MT-07** | Lifecycle ops: suspend, retire, restore, decommission, schema drift, key rotation, audit+metrics | 03B, 06 | **LOCAL_VERIFIED** · [receipt](../evidence/MT-07/closeout.md) |
-| **MT-08** | End-to-end A/B oracle, real SQL, concurrency/races, CI, provenance + docs closeout/handoff | 07 | NOT_STARTED |
+| **MT-08** | End-to-end A/B oracle, real SQL, concurrency/races, CI, provenance + docs closeout/handoff | 07 | **LOCAL_VERIFIED** · [receipt](../evidence/MT-08/closeout.md) |
 
 ## Thứ tự triển khai và giới hạn
 
@@ -43,7 +43,7 @@
 2. Không chạy migration đa tenant trên database có dữ liệu thật trước khi có inventory, backup, rehearsal restore và cutover/rollback.
 3. Không thêm ngoại lệ allow-all, bypass permissions, `TenantId=0`, fallback default database hoặc automatic retry mutation khi mất ACK.
 4. Khi MT-02 nghiên cứu identity, nếu lựa chọn khác hẳn Serene/registry đã định, mở ADR và giữ scope PR hẹp; tránh viết lại Identity/OpenIddict không cần thiết.
-5. **Việc code tiếp theo sau khi MT-07 tích hợp:** MT-08 — nghiệm thu end-to-end. Các trạng thái trên bám theo receipt của từng increment.
+5. **Bàn giao MT-08:** dùng [lệnh kiểm chứng tích hợp](verification-handoff.md) để tái lập receipt trên source mới. Trạng thái CI và các gate triển khai thực tế theo evidence của từng môi trường.
 
 
 ### Closeout MT-01B — evidence boundary (2026-12-06)
