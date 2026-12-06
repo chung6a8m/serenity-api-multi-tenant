@@ -280,6 +280,59 @@ public sealed partial class TenantWarehouseTests
         Assert.Empty(Audit(dbB));
     }
 
+    [Fact]
+    public async Task DurableWarehouseFenceRejectsRevocationOnlyInItsScope()
+    {
+        await using var fixture = new TenantWarehouseFixture();
+        await fixture.InitializeAsync();
+        var (a, b) = (fixture.Pair.Tenants[0], fixture.Pair.Tenants[1]);
+        var writer = await CreateUser(fixture, "warehouse-durable-fence", allowRead: false);
+        await using var control = await fixture.OpenControlAsync(Cancellation);
+        PermitWriter(control, a, writer.Id);
+        PermitWriter(control, b, writer.Id);
+        using var api = fixture.CreateClient();
+        var bearer = await AccessAsync(api, writer, a.TenantId, WriteScope);
+        var fence = Guid.NewGuid();
+        var parameters = new { Fence = fence, A = a.TenantId, B = b.TenantId, User = writer.Id };
+        // The INSERT auto-commits. No live authority transaction protects the fenced user.
+        Assert.Equal(1, SqlMapper.Execute(control, """
+            INSERT platform.WarehouseWriteFences
+                (FenceId, TenantId, OrganizationId, UserId, ClientId, FamilyId, AuthorizationId, CorrelationId)
+            SELECT @Fence, @A, tenant.OrganizationId, @User, family.ClientId, family.Id, family.AuthorizationId, 'durable-test'
+            FROM auth.TokenFamilies AS family
+            JOIN platform.Tenants AS tenant ON tenant.TenantId = family.TenantId
+            WHERE family.TenantId = @A AND family.Subject = CONVERT(nvarchar(50), @User)
+            """, parameters));
+
+        var blocked = Assert.Throws<SqlException>(() => SqlMapper.Execute(control, """
+            DELETE platform.TenantUserPermissions WHERE TenantId = @A AND UserId = @User
+                AND PermissionKey = 'Warehouse:Create'
+            """, parameters));
+        Assert.Equal(51068, blocked.Number);
+        Assert.Equal(1, SqlMapper.Execute(control, """
+            DELETE platform.TenantUserPermissions WHERE TenantId = @B AND UserId = @User
+                AND PermissionKey = 'Warehouse:Create'
+            """, parameters));
+        var credentialBlocked = Assert.Throws<SqlException>(() => SqlMapper.Execute(control, """
+            UPDATE auth.TokenFamilies SET RevokedAt = SYSUTCDATETIME() WHERE TenantId = @A
+                AND Subject = CONVERT(nvarchar(50), @User)
+            """, parameters));
+        Assert.Equal(51068, credentialBlocked.Number);
+
+        Assert.Equal(1, SqlMapper.Execute(control, "DELETE platform.WarehouseWriteFences WHERE FenceId = @Fence", parameters));
+        Assert.Equal(1, SqlMapper.Execute(control, """
+            DELETE platform.TenantUserPermissions WHERE TenantId = @A AND UserId = @User
+                AND PermissionKey = 'Warehouse:Create'
+            """, parameters));
+        using var denied = await PostAsync(api, bearer, "Create", new { Entity = new { Code = "DENIED", Name = "Denied" } });
+        Assert.Equal(HttpStatusCode.Forbidden, denied.StatusCode);
+        await using var dbA = await fixture.OpenTenantAsync(a, Cancellation);
+        await using var dbB = await fixture.OpenTenantAsync(b, Cancellation);
+        Assert.Empty(Audit(dbA));
+        Assert.Empty(Audit(dbB));
+        Assert.Equal(0, SqlMapper.Query<int>(control, "SELECT COUNT(*) FROM platform.WarehouseWriteFences").Single());
+    }
+
     private static async Task WaitForSqlLockAsync(SqlCommand command, int minimum, CancellationToken cancellation)
     {
         while ((int)(await command.ExecuteScalarAsync(cancellation))! < minimum)

@@ -1,5 +1,6 @@
 ﻿using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 using OpenIddict.Abstractions;
 using SerenityApi.Authentication;
 using SerenityApi.Warehouse;
@@ -37,11 +38,66 @@ internal static class TenantPermissions
 internal sealed record TenantAclResult<T>(long Revision, T Data);
 
 internal sealed class TenantAclStore(AuthDbContext database, TenantTokenAuthority authority, TenantPermissionCache cache,
-    IServiceProvider services, TimeProvider clock)
+    IServiceProvider services, TimeProvider clock, ILogger<TenantAclStore> logger)
 {
     internal async Task<TenantAclResult<T>> ExecuteAsync<T>(ClaimsPrincipal user, TenantContext tenant,
         bool administration, long? expectedRevision, Func<TenantAclSession, Task<T>> action, CancellationToken cancellation,
-        string? correlationId = null)
+        string? correlationId = null, bool warehouseWrite = false)
+    {
+        var commit = new TenantDataCommit(database, clock);
+        try
+        {
+            if (warehouseWrite)
+            {
+                if (!Guid.TryParseExact(user.GetClaim(TokenFamily.IdClaim), "D", out var familyId) ||
+                    user.GetClaim(Claims.ClientId) is not { Length: > 0 and <= 100 } client ||
+                    user.GetAuthorizationId() is not { Length: > 0 and <= 100 } authorization)
+                    throw InvalidBearer();
+
+                commit.FenceId = Guid.NewGuid();
+                // Commit the fence independently of the session that holds the authority locks.
+                await database.Database.ExecuteSqlAsync($"""
+                    INSERT platform.WarehouseWriteFences
+                        (FenceId, TenantId, OrganizationId, UserId, ClientId, FamilyId, AuthorizationId, CorrelationId)
+                    VALUES
+                        ({commit.FenceId}, {tenant.TenantId}, {tenant.OrganizationId}, {tenant.UserId}, {client},
+                         {familyId}, {authorization}, {correlationId ?? ""})
+                    """, cancellation);
+            }
+
+            var result = await ExecuteCoreAsync(user, tenant, administration, expectedRevision, action, cancellation,
+                correlationId, commit);
+            commit.FenceId = null;
+            return result;
+        }
+        finally
+        {
+            if (commit.FenceId is { } fenceId)
+            {
+                if (commit.CommitStarted && !commit.Committed)
+                    logger.LogWarning("Warehouse write outcome is unknown for fence {FenceId}.", fenceId);
+                else
+                {
+                    try
+                    {
+                        await DeleteFenceAsync(fenceId, CancellationToken.None);
+                    }
+                    catch (Exception exception) when (SecurityAuthorityUnavailableException.IsSqlFailure(exception) ||
+                        exception is InvalidOperationException)
+                    {
+                        logger.LogWarning("Warehouse write fence {FenceId} requires offline reconciliation.", fenceId);
+                    }
+                }
+            }
+        }
+    }
+
+    private Task<int> DeleteFenceAsync(Guid fenceId, CancellationToken cancellation) =>
+        database.Database.ExecuteSqlAsync($"DELETE platform.WarehouseWriteFences WHERE FenceId = {fenceId}", cancellation);
+
+    private async Task<TenantAclResult<T>> ExecuteCoreAsync<T>(ClaimsPrincipal user, TenantContext tenant,
+        bool administration, long? expectedRevision, Func<TenantAclSession, Task<T>> action,
+        CancellationToken cancellation, string? correlationId, TenantDataCommit commit)
     {
         await using var transaction = await database.Database.BeginTransactionAsync(cancellation);
         var clientId = user.GetClaim(Claims.ClientId);
@@ -63,12 +119,16 @@ internal sealed class TenantAclStore(AuthDbContext database, TenantTokenAuthorit
         if (expectedRevision.HasValue && expectedRevision.Value != revision)
             throw new TenantAclException(StatusCodes.Status409Conflict);
 
-        var commit = new TenantDataCommit(database, clock, sessionDeadline);
+        commit.Deadline = sessionDeadline;
         var session = new TenantAclSession(database, tenant, permissions, revision, clientId!,
             correlationId ?? "", cancellation, commit);
         var data = await action(session);
         if (commit.Committed)
+        {
+            await DeleteFenceAsync(commit.FenceId!.Value, CancellationToken.None);
+            await transaction.CommitAsync(CancellationToken.None);
             return new(revision, data);
+        }
         if (expectedRevision.HasValue)
             revision = await epochs.SingleAsync(cancellation);
         if (sessionDeadline <= clock.GetUtcNow())
@@ -123,22 +183,29 @@ internal sealed class TenantAclStore(AuthDbContext database, TenantTokenAuthorit
 internal sealed record TenantMember(int UserId, string Username, string DisplayName);
 internal sealed record TenantRole(int RoleId, string Name);
 
-internal sealed class TenantDataCommit(AuthDbContext authority, TimeProvider clock, DateTimeOffset deadline)
+internal sealed class TenantDataCommit(AuthDbContext authority, TimeProvider clock)
 {
+    internal Guid? FenceId { get; set; }
+    internal DateTimeOffset Deadline { get; set; }
+    internal bool CommitStarted { get; private set; }
     internal bool Committed { get; private set; }
 
     internal async Task CommitAsync(UnitOfWork unit, CancellationToken cancellation)
     {
-        if (!unit.HasStartedTransaction || unit.Connection.GetCurrentActualTransaction() is null)
+        if (FenceId is null || !unit.HasStartedTransaction || unit.Connection.GetCurrentActualTransaction() is null)
             throw new InvalidOperationException("Warehouse writes require an active tenant transaction.");
 
         // Confirm that the Control Plane connection holding the credential and grant locks is live.
         await SecurityAuthorityUnavailableException.ReadAsync(() =>
             authority.Database.SqlQueryRaw<int>("SELECT 1 AS [Value]").SingleAsync(cancellation));
         cancellation.ThrowIfCancellationRequested();
-        if (deadline <= clock.GetUtcNow())
+        if (Deadline <= clock.GetUtcNow())
             throw new TenantAclException(StatusCodes.Status401Unauthorized);
 
+        if (authority.Database.CurrentTransaction?.GetDbTransaction().Connection?.State != System.Data.ConnectionState.Open)
+            throw new SecurityAuthorityUnavailableException(new InvalidOperationException("Lost the Warehouse authority session."));
+
+        CommitStarted = true;
         await unit.CommitAsync(CancellationToken.None);
         Committed = true;
     }

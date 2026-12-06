@@ -35,7 +35,7 @@ Source của lượt MT-08 là `3a0e8ee98e84484377b80a7c9be53fcc264025ef`. Chên
 | --- | --- |
 | MT-AUTH-05 | Chạy mất ACK sau refresh đã commit, replay và restart host trên **luồng tenant**. Receipt baseline đã chạy các tình huống này. Luồng tenant đã có receipt refresh và rollover khóa qua restart. Xác minh token giữ đúng tenant và phiên đã thu hồi bị từ chối. |
 | MT-DB-02, MT-DB-03 | Ngắt kết nối Control Plane và làm catalog B unavailable trên topology đích. Đối soát từ HTTP tới SQL rằng các request chịu ảnh hưởng bị từ chối, không fallback và không đọc nhầm catalog. Xác minh A tiếp tục phục vụ khi sự cố chỉ ở B. |
-| MT-DATA-03 | Làm mất kết nối Control Plane sau kiểm tra quyền cuối và trước commit tenant. Ghi nhận kết quả mutation và audit qua SQL, rồi xử lý nếu kết quả vi phạm oracle đã chốt trước khi mở Warehouse writes. [Giới hạn MT-05B](../evidence/MT-05B/closeout.md) |
+| MT-DATA-03 | Hàng rào bền vững đã qua ca mất phiên Control Plane trên SQL Server A/B tại laptop. Trước khi mở Warehouse writes, chạy lại trên staging đích và xác minh quyền SQL, cảnh báo hàng rào pending và quy trình đối soát offline. [Bằng chứng HTTP/SQL](../evidence/production-stage3-warehouse-fence/closeout.md) · [Runbook](warehouse-write-fence.md) |
 | MT-OPS-02 | Diễn tập restore Control Plane và vô hiệu hóa authority cũ trong chế độ offline. Receipt MT-07 bao phủ restore catalog tenant. Test baseline `RestoredSnapshotRequiresOfflineInvalidationBeforeReopeningTraffic` là explicit skip trong lượt mặc định. |
 | MT-DATA-04 | Audit và lookup có receipt. Nếu đợt phát hành mở file/upload/export hoặc business queue, bổ sung ca quyền âm tính và cô lập dữ liệu A/B cho từng bề mặt được mở. |
 

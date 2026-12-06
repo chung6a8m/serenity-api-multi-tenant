@@ -128,7 +128,7 @@ namespace SerenityApi.Authentication.Migrations
 
                     b.HasIndex("ApplicationId", "Status", "Subject", "Type");
 
-                    b.ToTable("OpenIddictAuthorizations", "auth");
+                    b.ToTable("OpenIddictAuthorizations", "auth", table => table.UseSqlOutputClause(false));
                 });
 
             modelBuilder.Entity("OpenIddict.EntityFrameworkCore.Models.OpenIddictEntityFrameworkCoreScope", b =>
@@ -231,7 +231,7 @@ namespace SerenityApi.Authentication.Migrations
 
                     b.HasIndex("ApplicationId", "Status", "Subject", "Type");
 
-                    b.ToTable("OpenIddictTokens", "auth");
+                    b.ToTable("OpenIddictTokens", "auth", table => table.UseSqlOutputClause(false));
                 });
 
             modelBuilder.Entity("SerenityApi.Authentication.BrowserLoginSession", b =>
@@ -275,7 +275,7 @@ namespace SerenityApi.Authentication.Migrations
 
                     b.HasKey("ClientId");
 
-                    b.ToTable("ManagedClients", "auth");
+                    b.ToTable("ManagedClients", "auth", table => table.UseSqlOutputClause(false));
                 });
 
             modelBuilder.Entity("SerenityApi.Authentication.TokenFamily", b =>
@@ -353,7 +353,7 @@ namespace SerenityApi.Authentication.Migrations
 
                     b.HasIndex("Subject", "TenantId", "SecurityRevision");
 
-                    b.ToTable("TokenFamilies", "auth");
+                    b.ToTable("TokenFamilies", "auth", table => table.UseSqlOutputClause(false));
                 });
 
             modelBuilder.Entity("OpenIddict.EntityFrameworkCore.Models.OpenIddictEntityFrameworkCoreAuthorization", b =>
