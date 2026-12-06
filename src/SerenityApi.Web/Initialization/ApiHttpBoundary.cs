@@ -35,7 +35,7 @@ internal static class ApiHttpBoundary
     internal static (int Status, ServiceResponse Response) ErrorForException(HttpContext context,
         Exception exception, ILogger logger)
     {
-        if (exception is SecurityAuthorityUnavailableException)
+        if (exception is SecurityAuthorityUnavailableException || SecurityAuthorityUnavailableException.IsWarehouseWriteFenceConflict(exception))
         {
             logger.LogWarning("Security authority was unavailable for API request {TraceId}.", context.TraceIdentifier);
             return (StatusCodes.Status503ServiceUnavailable, new ServiceResponse

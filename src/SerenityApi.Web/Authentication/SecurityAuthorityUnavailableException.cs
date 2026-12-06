@@ -15,6 +15,15 @@ internal sealed class SecurityAuthorityUnavailableException(Exception cause)
         return false;
     }
 
+    internal static bool IsWarehouseWriteFenceConflict(Exception exception)
+    {
+        for (Exception? cause = exception; cause is not null; cause = cause.InnerException)
+            if (cause is SqlException { Number: 51068 })
+                return true;
+
+        return false;
+    }
+
     internal static async Task<T> ReadAsync<T>(Func<Task<T>> read)
     {
         try

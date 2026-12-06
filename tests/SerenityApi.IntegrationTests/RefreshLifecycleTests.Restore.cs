@@ -117,6 +117,16 @@ public sealed partial class RefreshLifecycleTests
             await restored.CloseAsync();
             await Execute(master, $"ALTER DATABASE [{target}] SET RESTRICTED_USER WITH ROLLBACK IMMEDIATE");
             await restored.OpenAsync(Cancellation);
+            await Execute(restored, $"""
+                INSERT platform.WarehouseWriteFences
+                    (FenceId, TenantId, OrganizationId, UserId, ClientId, FamilyId, AuthorizationId, CorrelationId)
+                SELECT NEWID(), NEWID(), NEWID(), {user.Id}, ClientId, Id, AuthorizationId, 'offline-restore-test'
+                FROM auth.TokenFamilies WHERE Id = '{familyId:D}';
+                """);
+            var unsettled = await Assert.ThrowsAsync<SqlException>(() => Execute(restored, gate));
+            Assert.Equal(51068, unsettled.Number);
+            Assert.Equal(revision, await Scalar<long>(restored, userLookup));
+            await Execute(restored, "DELETE platform.WarehouseWriteFences WHERE CorrelationId = 'offline-restore-test'");
             await Execute(restored, gate);
             Assert.Equal(revision + 1, await Scalar<long>(restored, userLookup));
             Assert.Equal(8L, await Scalar<long>(restored, """

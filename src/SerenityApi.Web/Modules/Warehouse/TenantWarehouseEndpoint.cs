@@ -75,7 +75,7 @@ public sealed partial class TenantWarehouseEndpoint : ServiceEndpoint
                     {
                         HttpContext.Features.Set<TenantWarehouseGrants>(null);
                     }
-                }, cancellationToken, HttpContext.TraceIdentifier);
+                }, cancellationToken, HttpContext.TraceIdentifier, warehouseWrite: writePermission is not null);
             return new Result<T>(result.Data);
         }
         catch (TenantAclException exception) when (exception.Status == StatusCodes.Status401Unauthorized)

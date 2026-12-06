@@ -26,6 +26,12 @@ IF COL_LENGTH(N'dbo.Users', N'SecurityRevision') IS NULL
     )
     THROW 51043, 'Restore security schema is incomplete. Keep ingress closed.', 1;
 
+IF OBJECT_ID(N'platform.WarehouseWriteFences', N'U') IS NOT NULL
+    EXEC sys.sp_executesql N'
+        IF EXISTS (SELECT 1 FROM platform.WarehouseWriteFences)
+            THROW 51068, ''Reconcile the pending Warehouse writes before restoring session authority.'', 1;
+    ';
+
 DECLARE @recoveredAt datetimeoffset(7) = SYSUTCDATETIME();
 DECLARE @accounts int, @browserLogins int, @families int, @clientGenerations int = 0;
 

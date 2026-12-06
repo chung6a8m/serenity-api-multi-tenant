@@ -1,4 +1,5 @@
 ﻿using Microsoft.EntityFrameworkCore;
+using OpenIddict.EntityFrameworkCore.Models;
 
 namespace SerenityApi.Authentication;
 
@@ -14,14 +15,18 @@ public sealed class AuthDbContext(DbContextOptions<AuthDbContext> options) : DbC
         base.OnModelCreating(modelBuilder);
         modelBuilder.HasDefaultSchema(Schema);
         modelBuilder.Entity<BrowserLoginSession>().ToTable("BrowserLoginSessions");
+        modelBuilder.Entity<OpenIddictEntityFrameworkCoreAuthorization>()
+            .ToTable("OpenIddictAuthorizations", table => table.UseSqlOutputClause(false));
+        modelBuilder.Entity<OpenIddictEntityFrameworkCoreToken>()
+            .ToTable("OpenIddictTokens", table => table.UseSqlOutputClause(false));
         var client = modelBuilder.Entity<ManagedClientState>();
-        client.ToTable("ManagedClients");
+        client.ToTable("ManagedClients", table => table.UseSqlOutputClause(false));
         client.HasKey(item => item.ClientId);
         client.Property(item => item.ClientId).HasMaxLength(100);
         client.Property(item => item.ApplicationId).HasMaxLength(100);
         client.Property(item => item.Fingerprint).HasMaxLength(64).IsFixedLength();
         var family = modelBuilder.Entity<TokenFamily>();
-        family.ToTable("TokenFamilies");
+        family.ToTable("TokenFamilies", table => table.UseSqlOutputClause(false));
         family.Property(item => item.Subject).HasMaxLength(50);
         family.Property(item => item.ClientId).HasMaxLength(100);
         family.Property(item => item.AuthorizationId).HasMaxLength(100);
