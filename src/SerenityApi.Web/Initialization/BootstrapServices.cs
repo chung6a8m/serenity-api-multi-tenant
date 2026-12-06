@@ -2,6 +2,7 @@
 using Serenity.Extensions.DependencyInjection;
 using SerenityApi.Administration;
 using SerenityApi.AppServices;
+using SerenityApi.Multitenancy;
 using SerenityApi.Warehouse;
 
 namespace SerenityApi.Initialization;
@@ -28,6 +29,7 @@ internal static class BootstrapServices
         services.Configure<JsonOptions>(options => JSON.Defaults.Populate(options.JsonSerializerOptions));
         services.Configure<UserEntityOptions>(options => options.RowType = typeof(UserRow));
         services.Configure<ConnectionStringOptions>(configuration.GetSection("ConnectionStrings"));
+        services.AddSingleton<TenantIdentity>();
         services.AddOptions<WarehouseRequestLimits>()
             .BindConfiguration("Warehouse")
             .Validate(limits => limits.MaxJsonBodyBytes is > 0 and <= 65536,
