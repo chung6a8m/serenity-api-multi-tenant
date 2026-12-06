@@ -37,7 +37,7 @@ Hồ sơ ngày 2026-12-06 đối chiếu bằng chứng chặng 1–5 trên stag
 
 | Case | Phần cần kiểm chứng trước khi mở phạm vi tương ứng |
 | --- | --- |
-| MT-AUTH-05 | Chạy mất ACK sau refresh đã commit, replay và restart host trên **luồng tenant**. Receipt baseline đã chạy các tình huống này. Luồng tenant đã có receipt refresh và rollover khóa qua restart. Xác minh token giữ đúng tenant và phiên đã thu hồi bị từ chối. |
+| MT-AUTH-05 | Mất ACK sau refresh đã commit, replay và restart trên luồng tenant A/B đạt **LOCAL_VERIFIED** trên laptop. Staging đích còn **BLOCKED**. Chạy lại qua ingress và đăng ký client đích, xác minh binding và từ chối phiên đã thu hồi. [Biên bản ingress và MT-AUTH-05](../evidence/target-staging-step02/closeout.md) |
 | MT-DB-02, MT-DB-03 | Ngắt kết nối Control Plane và làm catalog B unavailable trên topology đích. Đối soát từ HTTP tới SQL rằng các request chịu ảnh hưởng bị từ chối, không fallback và không đọc nhầm catalog. Xác minh A tiếp tục phục vụ khi sự cố chỉ ở B. |
 | MT-DATA-03 | Hàng rào bền vững đã qua ca mất phiên Control Plane trên SQL Server A/B tại laptop. Trước khi mở Warehouse writes, chạy lại trên staging đích và xác minh quyền SQL, cảnh báo hàng rào pending và quy trình đối soát offline. [Bằng chứng HTTP/SQL](../evidence/production-stage3-warehouse-fence/closeout.md) · [Runbook](warehouse-write-fence.md) |
 | MT-OPS-02 | Diễn tập restore Control Plane và vô hiệu hóa authority cũ trong chế độ offline. Receipt MT-07 bao phủ restore catalog tenant. Test baseline `RestoredSnapshotRequiresOfflineInvalidationBeforeReopeningTraffic` là explicit skip trong lượt mặc định. |
