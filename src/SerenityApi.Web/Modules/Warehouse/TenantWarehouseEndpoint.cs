@@ -22,25 +22,25 @@ public sealed partial class TenantWarehouseEndpoint : ServiceEndpoint
     [HttpPost, WarehouseJsonRequest]
     public Task<ActionResult<ListResponse<WarehouseRow>>> List(WarehouseListRequest request,
         [FromServices] WarehouseListHandler handler, CancellationToken cancellationToken) =>
-        ExecuteAsync(connection => handler.ListAsync(connection, request.ToListRequest(), cancellationToken), cancellationToken);
+        ExecuteAsync((connection, _) => handler.ListAsync(connection, request.ToListRequest(), cancellationToken), cancellationToken);
 
     [HttpPost, WarehouseJsonRequest]
     public Task<ActionResult<RetrieveResponse<WarehouseRow>>> Retrieve(WarehouseRetrieveRequest request,
         [FromServices] WarehouseRetrieveHandler handler, CancellationToken cancellationToken) =>
-        ExecuteAsync(connection => handler.RetrieveAsync(connection, request.ToRetrieveRequest(), cancellationToken), cancellationToken);
+        ExecuteAsync((connection, _) => handler.RetrieveAsync(connection, request.ToRetrieveRequest(), cancellationToken), cancellationToken);
 
     [HttpPost, WarehouseJsonRequest]
     public Task<ActionResult<WarehouseLookupResponse>> Lookup(WarehouseLookupRequest request,
         [FromServices] WarehouseLookupSource source, CancellationToken cancellationToken) =>
-        ExecuteAsync(async connection =>
+        ExecuteAsync(async (connection, _) =>
         {
             var page = await LookupExecutor.ReadAsync<WarehouseLookupItem>(source, connection, request.Search, request.Skip,
                 request.Take, int.MaxValue, WarehouseRequestFields.InvalidRequest, cancellationToken);
             return new WarehouseLookupResponse(page.Entities, page.Skip, page.Take, page.More);
         }, cancellationToken);
 
-    private async Task<ActionResult<T>> ExecuteAsync<T>(Func<WrappedConnection, Task<T>> operation,
-        CancellationToken cancellationToken)
+    private async Task<ActionResult<T>> ExecuteAsync<T>(Func<WrappedConnection, TenantAclSession, Task<T>> operation,
+        CancellationToken cancellationToken, string? writePermission = null)
     {
         if (HttpContext.Features.Get<TenantContext>() is not { } tenant)
             return ApiBearer.InvalidTokenChallenge();
@@ -52,7 +52,8 @@ public sealed partial class TenantWarehouseEndpoint : ServiceEndpoint
             var result = await authority.ExecuteAsync(User, tenant, administration: false, expectedRevision: null,
                 async session =>
                 {
-                    if (!session.Permissions.Contains(WarehousePermissionKeys.Read, StringComparer.Ordinal))
+                    if (!session.Permissions.Contains(WarehousePermissionKeys.Read, StringComparer.Ordinal) ||
+                        writePermission is not null && !session.Permissions.Contains(writePermission, StringComparer.Ordinal))
                         throw new TenantAclException(StatusCodes.Status403Forbidden);
 
                     // The Serenity handlers consume the same permissions checked before routing.
@@ -60,10 +61,10 @@ public sealed partial class TenantWarehouseEndpoint : ServiceEndpoint
                     try
                     {
                         var sql = await services.GetRequiredService<TenantConnectionResolver>()
-                            .OpenAsync(cancellationToken);
+                            .OpenAsync(cancellationToken, requireWarehouseAudit: writePermission is not null);
                         await using var connection = new WrappedConnection(sql, SqlServer2012Dialect.Instance);
                         connection.SetCommandTimeout(WarehouseEndpoint.QueryTimeoutSeconds);
-                        return await operation(connection);
+                        return await operation(connection, session);
                     }
                     catch (SqlException)
                     {
@@ -74,7 +75,7 @@ public sealed partial class TenantWarehouseEndpoint : ServiceEndpoint
                     {
                         HttpContext.Features.Set<TenantWarehouseGrants>(null);
                     }
-                }, cancellationToken);
+                }, cancellationToken, HttpContext.TraceIdentifier);
             return new Result<T>(result.Data);
         }
         catch (TenantAclException exception) when (exception.Status == StatusCodes.Status401Unauthorized)

@@ -12,12 +12,17 @@ internal static class TenantProvisioningCommand
     internal static async Task<int> RunAsync(string[] args, IConfiguration configuration, TextWriter output,
         TextWriter error, CancellationToken cancellationToken)
     {
+        if (args is ["upgrade", var upgradeId] && Guid.TryParseExact(upgradeId, "D", out var upgradeTenant) &&
+            upgradeTenant != Guid.Empty)
+            return await UpgradeAsync(configuration, upgradeTenant, output, error, cancellationToken);
+
         if (args is not [var orgArg, var tenantArg, var operationArg] ||
             !Guid.TryParseExact(orgArg, "D", out var organization) || organization == Guid.Empty ||
             !Guid.TryParseExact(tenantArg, "D", out var tenant) || tenant == Guid.Empty ||
             !Guid.TryParseExact(operationArg, "D", out var operation) || operation == Guid.Empty)
         {
             await error.WriteLineAsync("Usage: --tenant-provision <organization-id> <tenant-id> <operation-id>");
+            await error.WriteLineAsync("       --tenant-provision upgrade <tenant-id>");
             return 2;
         }
 
@@ -41,14 +46,42 @@ internal static class TenantProvisioningCommand
         }
     }
 
+    private static async Task<int> UpgradeAsync(IConfiguration configuration, Guid tenant, TextWriter output,
+        TextWriter error, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var key = ProvisioningKey(configuration, tenant);
+            var databases = new TenantDatabaseMap(configuration);
+            await using var runtime = new SqlConnection(databases.Resolve(key));
+            await runtime.OpenAsync(cancellationToken);
+            await TenantMigrations.VerifyAsync(runtime, tenant, cancellationToken);
+            var catalog = await TenantMigrations.ReadCatalogAsync(runtime, cancellationToken);
+            var version = await TenantMigrations.ApplyAsync(databases.ResolveMigration(key), tenant, cancellationToken,
+                expectedCatalog: catalog);
+            if (await TenantMigrations.VerifyAsync(runtime, tenant, cancellationToken, requireWarehouseAudit: true) != version)
+                throw new TenantDatabaseException("TenantDatabaseSchemaUnverified");
+            await output.WriteLineAsync(JsonSerializer.Serialize(new { TenantId = tenant, SchemaVersion = version }));
+            return 0;
+        }
+        catch (Exception exception) when (exception is TenantDatabaseException or SqlException or ArgumentException or InvalidOperationException)
+        {
+            await error.WriteLineAsync((exception as TenantDatabaseException)?.Code ?? "TenantUpgradeUnavailable");
+            return 1;
+        }
+    }
+
+    private static string ProvisioningKey(IConfiguration configuration, Guid tenant) =>
+        configuration[$"MultiTenancy:Provisioning:{tenant:D}:Key"] is { } key && TenantDatabaseMap.IsValidKey(key)
+            ? key : throw new TenantDatabaseException("TenantProvisioningConfigurationMissing");
+
     private static async Task<TenantProvisioningReceipt> ProvisionAsync(IConfiguration configuration,
         Guid organization, Guid tenant, Guid operation, CancellationToken cancellationToken)
     {
-        if (configuration.GetConnectionString("TenantProvisioningOperator") is not { Length: > 0 } control ||
-            configuration[$"MultiTenancy:Provisioning:{tenant:D}:Key"] is not { } key ||
-            !TenantDatabaseMap.IsValidKey(key))
+        if (configuration.GetConnectionString("TenantProvisioningOperator") is not { Length: > 0 } control)
             throw new TenantDatabaseException("TenantProvisioningConfigurationMissing");
 
+        var key = ProvisioningKey(configuration, tenant);
         var databases = new TenantDatabaseMap(configuration);
         var migrationTarget = databases.ResolveMigration(key);
         var runtimeTarget = databases.Resolve(key);
@@ -83,7 +116,7 @@ internal static class TenantProvisioningCommand
 
             await using var runtime = new SqlConnection(runtimeTarget);
             await runtime.OpenAsync(cancellationToken);
-            verifiedVersion = await TenantMigrations.VerifyAsync(runtime, tenant, cancellationToken);
+            verifiedVersion = await TenantMigrations.VerifyAsync(runtime, tenant, cancellationToken, requireWarehouseAudit: true);
         }
         catch (Exception exception) when (exception is TenantDatabaseException or SqlException or InvalidOperationException or ArgumentException)
         {

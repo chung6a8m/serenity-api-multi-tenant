@@ -44,8 +44,16 @@ public sealed partial class TenantWarehouseTests
         var tokenA = await AccessAsync(apiA, reader, a.TenantId, "warehouse.read");
         var tokenB = await AccessAsync(apiB, reader, b.TenantId, "warehouse.read");
         var deniedToken = await AccessAsync(deniedApi, denied, a.TenantId, "warehouse.read");
-        using var deniedResponse = await PostAsync(deniedApi, deniedToken, "List", new { });
-        Assert.Equal(HttpStatusCode.Forbidden, deniedResponse.StatusCode);
+        fixture.Settings[$"MultiTenancy:Databases:{a.ConnectionKey}"] = fixture.Pair.For(b);
+        try
+        {
+            using var deniedResponse = await PostAsync(deniedApi, deniedToken, "List", new { });
+            Assert.Equal(HttpStatusCode.Forbidden, deniedResponse.StatusCode);
+        }
+        finally
+        {
+            fixture.Settings[$"MultiTenancy:Databases:{a.ConnectionKey}"] = fixture.Pair.For(a);
+        }
 
         using var list = await PostAsync(apiA, tokenA, "List", new { Sort = new[] { "Name desc" }, Take = 10 }, b.TenantId);
         using var page = await ReadAsync(list);
@@ -97,7 +105,7 @@ public sealed partial class TenantWarehouseTests
         Guid? header = null) => SendAsync(api, token, "/api/v1/Warehouse/" + operation, HttpMethod.Post, json, header);
 }
 
-internal sealed class TenantWarehouseFixture : TenantAuthenticationFixture
+internal sealed class TenantWarehouseFixture(long? migrationVersion = null) : TenantAuthenticationFixture
 {
     internal TenantTestDatabases Pair { get; private set; } = null!;
     internal IConfiguration Settings => Host.Services.GetRequiredService<IConfiguration>();
@@ -110,7 +118,7 @@ internal sealed class TenantWarehouseFixture : TenantAuthenticationFixture
         await using var control = await OpenControlAsync(CancellationToken.None);
         foreach (var tenant in Pair.Tenants)
         {
-            await TenantMigrations.ApplyAsync(Pair.For(tenant), tenant.TenantId, CancellationToken.None);
+            await TenantMigrations.ApplyAsync(Pair.For(tenant), tenant.TenantId, CancellationToken.None, migrationVersion);
             Settings[$"MultiTenancy:Databases:{tenant.ConnectionKey}"] = Pair.For(tenant);
             AllowClient(control, tenant.TenantId);
         }

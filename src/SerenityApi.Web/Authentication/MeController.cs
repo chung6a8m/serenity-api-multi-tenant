@@ -59,7 +59,15 @@ public sealed class MeController(ISqlConnections connections, IPermissionService
             List<string> available = ["GetMe", "ListSessions", "RevokeAllSessions", "RevokeSession"];
             var visible = TenantPermissions.VisibleTo(User, snapshot.Data);
             if (visible.Contains(Warehouse.WarehousePermissionKeys.Read, StringComparer.Ordinal))
+            {
                 available.AddRange(["WarehouseList", "WarehouseRetrieve", "WarehouseLookup"]);
+                if (visible.Contains(Warehouse.WarehousePermissionKeys.Create, StringComparer.Ordinal))
+                    available.Add("WarehouseCreate");
+                if (visible.Contains(Warehouse.WarehousePermissionKeys.Update, StringComparer.Ordinal))
+                    available.Add("WarehouseUpdate");
+                if (visible.Contains(Warehouse.WarehousePermissionKeys.Delete, StringComparer.Ordinal))
+                    available.Add("WarehouseDelete");
+            }
             if (snapshot.Data.Contains(TenantPermissions.Manage, StringComparer.Ordinal) &&
                 User.HasScope(ProofAuthentication.AdministrationReadScope))
             {

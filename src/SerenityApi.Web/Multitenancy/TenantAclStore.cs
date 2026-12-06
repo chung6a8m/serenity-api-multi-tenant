@@ -63,9 +63,12 @@ internal sealed class TenantAclStore(AuthDbContext database, TenantTokenAuthorit
         if (expectedRevision.HasValue && expectedRevision.Value != revision)
             throw new TenantAclException(StatusCodes.Status409Conflict);
 
+        var commit = new TenantDataCommit(database, clock, sessionDeadline);
         var session = new TenantAclSession(database, tenant, permissions, revision, clientId!,
-            correlationId ?? "", cancellation);
+            correlationId ?? "", cancellation, commit);
         var data = await action(session);
+        if (commit.Committed)
+            return new(revision, data);
         if (expectedRevision.HasValue)
             revision = await epochs.SingleAsync(cancellation);
         if (sessionDeadline <= clock.GetUtcNow())
@@ -120,14 +123,37 @@ internal sealed class TenantAclStore(AuthDbContext database, TenantTokenAuthorit
 internal sealed record TenantMember(int UserId, string Username, string DisplayName);
 internal sealed record TenantRole(int RoleId, string Name);
 
+internal sealed class TenantDataCommit(AuthDbContext authority, TimeProvider clock, DateTimeOffset deadline)
+{
+    internal bool Committed { get; private set; }
+
+    internal async Task CommitAsync(UnitOfWork unit, CancellationToken cancellation)
+    {
+        if (!unit.HasStartedTransaction || unit.Connection.GetCurrentActualTransaction() is null)
+            throw new InvalidOperationException("Warehouse writes require an active tenant transaction.");
+
+        // Confirm that the Control Plane connection holding the credential and grant locks is live.
+        await SecurityAuthorityUnavailableException.ReadAsync(() =>
+            authority.Database.SqlQueryRaw<int>("SELECT 1 AS [Value]").SingleAsync(cancellation));
+        cancellation.ThrowIfCancellationRequested();
+        if (deadline <= clock.GetUtcNow())
+            throw new TenantAclException(StatusCodes.Status401Unauthorized);
+
+        await unit.CommitAsync(CancellationToken.None);
+        Committed = true;
+    }
+}
+
 internal sealed partial class TenantAclSession(AuthDbContext database, TenantContext tenant, string[] permissions,
-    long revision, string clientId, string correlationId, CancellationToken cancellation)
+    long revision, string clientId, string correlationId, CancellationToken cancellation, TenantDataCommit commit)
 {
     internal string[] Permissions => permissions;
-    private Guid TenantId => tenant.TenantId;
-    private int ActorUserId => tenant.UserId;
-    private string ClientId => clientId;
-    private string CorrelationId => correlationId;
+    internal TenantDataCommit DataCommit => commit;
+    internal Guid TenantId => tenant.TenantId;
+    internal Guid OrganizationId => tenant.OrganizationId;
+    internal int ActorUserId => tenant.UserId;
+    internal string ClientId => clientId;
+    internal string CorrelationId => correlationId;
     private long InitialRevision => revision;
     private string ReferenceRevision => FormattableString.Invariant($"{TenantId:N}:{revision}");
     private CancellationToken Cancellation => cancellation;
