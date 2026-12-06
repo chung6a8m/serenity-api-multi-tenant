@@ -31,14 +31,16 @@ public sealed class DefaultDB_20261206_1400_ControlPlaneTenantRegistry : Migrati
                 SystemId tinyint NOT NULL CONSTRAINT DF_PlatformOrganizations_SystemId DEFAULT (1),
                 Code nvarchar(64) COLLATE Latin1_General_100_CI_AS NOT NULL,
                 DisplayName nvarchar(200) NOT NULL,
-                State varchar(16) NOT NULL CONSTRAINT DF_PlatformOrganizations_State DEFAULT ('ACTIVE'),
+                State varchar(16) COLLATE Latin1_General_100_BIN2 NOT NULL CONSTRAINT DF_PlatformOrganizations_State DEFAULT ('ACTIVE'),
                 SecurityRevision bigint NOT NULL CONSTRAINT DF_PlatformOrganizations_SecurityRevision DEFAULT (1),
                 Version rowversion NOT NULL,
                 CreatedAtUtc datetime2(3) NOT NULL
                     CONSTRAINT DF_PlatformOrganizations_CreatedAtUtc DEFAULT SYSUTCDATETIME(),
                 CONSTRAINT FK_PlatformOrganizations_System FOREIGN KEY (SystemId)
                     REFERENCES platform.Systems(SystemId),
-                CONSTRAINT CK_PlatformOrganizations_State CHECK (State IN ('ACTIVE', 'SUSPENDED')),
+                CONSTRAINT CK_PlatformOrganizations_State CHECK
+                    (State IN ('ACTIVE', 'SUSPENDED')
+                     AND DATALENGTH(State) = DATALENGTH(TRIM(State))),
                 CONSTRAINT CK_PlatformOrganizations_Code CHECK
                     (LEN(TRIM(Code)) > 0 AND DATALENGTH(Code) = DATALENGTH(TRIM(Code))),
                 CONSTRAINT CK_PlatformOrganizations_Name CHECK (LEN(TRIM(DisplayName)) > 0),
@@ -54,7 +56,7 @@ public sealed class DefaultDB_20261206_1400_ControlPlaneTenantRegistry : Migrati
                 OrganizationId uniqueidentifier NOT NULL,
                 Code nvarchar(64) COLLATE Latin1_General_100_CI_AS NOT NULL,
                 DisplayName nvarchar(200) NOT NULL,
-                State varchar(20) NOT NULL CONSTRAINT DF_PlatformTenants_State DEFAULT ('PENDING'),
+                State varchar(20) COLLATE Latin1_General_100_BIN2 NOT NULL CONSTRAINT DF_PlatformTenants_State DEFAULT ('PENDING'),
                 ConnectionKey nvarchar(128) COLLATE Latin1_General_100_BIN2 NULL,
                 SecurityRevision bigint NOT NULL CONSTRAINT DF_PlatformTenants_SecurityRevision DEFAULT (1),
                 Version rowversion NOT NULL,
@@ -64,7 +66,8 @@ public sealed class DefaultDB_20261206_1400_ControlPlaneTenantRegistry : Migrati
                     REFERENCES platform.Organizations(OrganizationId),
                 CONSTRAINT CK_PlatformTenants_State CHECK
                     (State IN ('PENDING', 'PROVISIONING', 'ACTIVE',
-                               'SUSPENDED', 'FAILED', 'DECOMMISSIONED')),
+                               'SUSPENDED', 'FAILED', 'DECOMMISSIONED')
+                     AND DATALENGTH(State) = DATALENGTH(TRIM(State))),
                 CONSTRAINT CK_PlatformTenants_ActiveHasConnection CHECK
                     (State <> 'ACTIVE' OR ConnectionKey IS NOT NULL),
                 -- SQL Server string equality ignores trailing spaces, even with BIN2.

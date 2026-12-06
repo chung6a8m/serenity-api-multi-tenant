@@ -120,6 +120,12 @@ public sealed class TenantControlPlaneSchemaTests
         Assert.Throws<SqlException>(() => SqlMapper.Execute(connection,
             "UPDATE platform.Organizations SET State = 'DELETED' WHERE OrganizationId = @Id",
             new { Id = org }));
+        Assert.Throws<SqlException>(() => SqlMapper.Execute(connection,
+            "UPDATE platform.Organizations SET State = 'active' WHERE OrganizationId = @Id",
+            new { Id = org }));
+        Assert.Throws<SqlException>(() => SqlMapper.Execute(connection,
+            "UPDATE platform.Organizations SET State = 'ACTIVE ' WHERE OrganizationId = @Id",
+            new { Id = org }));
 
         var tenant = Guid.NewGuid();
         SqlMapper.Execute(connection, """
@@ -129,6 +135,12 @@ public sealed class TenantControlPlaneSchemaTests
 
         Assert.Throws<SqlException>(() => SqlMapper.Execute(connection,
             "UPDATE platform.Tenants SET State = 'UNKNOWN' WHERE TenantId = @Id",
+            new { Id = tenant }));
+        Assert.Throws<SqlException>(() => SqlMapper.Execute(connection,
+            "UPDATE platform.Tenants SET State = 'active' WHERE TenantId = @Id",
+            new { Id = tenant }));
+        Assert.Throws<SqlException>(() => SqlMapper.Execute(connection,
+            "UPDATE platform.Tenants SET State = 'ACTIVE ' WHERE TenantId = @Id",
             new { Id = tenant }));
     }
 }
