@@ -1,5 +1,7 @@
 ﻿using SerenityApi.Authentication;
 
+using SerenityApi.Multitenancy;
+
 namespace SerenityApi.Initialization;
 
 internal static class ApiHttpBoundary
@@ -49,6 +51,12 @@ internal static class ApiHttpBoundary
 
         if (exception is BadHttpRequestException { StatusCode: >= 400 and < 500 } badRequest)
             return (badRequest.StatusCode, ErrorForStatus(context, badRequest.StatusCode));
+        if (exception is TenantDatabaseException database)
+        {
+            var status = database.Code == "VerifiedTenantRequired" ? StatusCodes.Status403Forbidden :
+                StatusCodes.Status503ServiceUnavailable;
+            return (status, ErrorForStatus(context, status));
+        }
 
         logger.LogError("API request {TraceId} failed with {ExceptionType}.",
             context.TraceIdentifier, exception.GetType().FullName);

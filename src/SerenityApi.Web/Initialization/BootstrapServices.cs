@@ -31,6 +31,9 @@ internal static class BootstrapServices
         services.Configure<ConnectionStringOptions>(configuration.GetSection("ConnectionStrings"));
         services.AddSingleton<TenantIdentity>();
         services.AddSingleton(new TenantMode(configuration.GetValue<bool>("MultiTenancy:Enabled")));
+        services.AddHttpContextAccessor();
+        services.AddSingleton<TenantDatabaseMap>();
+        services.AddScoped<TenantConnectionResolver>();
         services.AddOptions<WarehouseRequestLimits>()
             .BindConfiguration("Warehouse")
             .Validate(limits => limits.MaxJsonBodyBytes is > 0 and <= 65536,

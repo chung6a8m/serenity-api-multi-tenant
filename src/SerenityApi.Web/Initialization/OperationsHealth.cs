@@ -1,10 +1,11 @@
 ﻿using Microsoft.Data.SqlClient;
 using SerenityApi.Authentication;
 using System.Data;
+using SerenityApi.Multitenancy;
 
 namespace SerenityApi.Initialization;
 
-internal sealed class OperationsHealth(IConfiguration configuration, ILogger<OperationsHealth> logger)
+internal sealed class OperationsHealth(IConfiguration configuration, ILogger<OperationsHealth> logger, TenantMode tenantMode)
 {
     private int databaseUnavailable;
     private int keysUnavailable;
@@ -47,9 +48,18 @@ internal sealed class OperationsHealth(IConfiguration configuration, ILogger<Ope
                 END;
                 SELECT TOP (0) ClientId, ApplicationId, Generation FROM auth.ManagedClients;
                 SELECT TOP (0) * FROM dbo.PermissionGeneration;
-                SELECT TOP (0) * FROM dbo.Warehouses;
+                IF @tenantMode = 1
+                BEGIN
+                    SELECT TOP (0) TenantId, ConnectionKey, Version FROM platform.Tenants;
+                    SELECT TOP (0) TenantId, UserId, IsActive, Version FROM platform.TenantMemberships;
+                    SELECT TOP (0) TenantId, ClientId, IsActive, Version FROM platform.TenantClients;
+                    IF COALESCE(HAS_PERMS_BY_NAME(N'platform.TenantMemberships', 'OBJECT', 'UPDATE'), 0) <> 1
+                        THROW 51045, 'Required tenant session write permissions are unavailable.', 1;
+                END
+                ELSE
+                    SELECT TOP (0) * FROM dbo.Warehouses;
                 SELECT TOP (0) UserId, SecurityRevision, CompletedAt FROM dbo.AccountTokenRevocations;
-                SELECT TOP (0) Id, SecurityRevision, ClientGeneration, RevokedAt, CleanupCompletedAt FROM auth.TokenFamilies;
+                SELECT TOP (0) Id, SecurityRevision, ClientGeneration, TenantId, TenantBinding, RevokedAt, CleanupCompletedAt FROM auth.TokenFamilies;
                 SELECT TOP (0) Id, RevokedAt FROM auth.BrowserLoginSessions;
                 SELECT TOP (0) Id, ClientId FROM auth.OpenIddictApplications;
                 SELECT TOP (0) Id, Status FROM auth.OpenIddictAuthorizations;
@@ -60,9 +70,6 @@ internal sealed class OperationsHealth(IConfiguration configuration, ILogger<Ope
                     FROM (VALUES
                         (N'dbo.Users', N'UPDATE'),
                         (N'dbo.AccountTokenRevocations', N'UPDATE'),
-                        (N'dbo.Warehouses', N'INSERT'),
-                        (N'dbo.Warehouses', N'UPDATE'),
-                        (N'dbo.Warehouses', N'DELETE'),
                         (N'auth.BrowserLoginSessions', N'INSERT'),
                         (N'auth.BrowserLoginSessions', N'UPDATE'),
                         (N'auth.TokenFamilies', N'INSERT'),
@@ -75,6 +82,12 @@ internal sealed class OperationsHealth(IConfiguration configuration, ILogger<Ope
                     WHERE COALESCE(HAS_PERMS_BY_NAME(required.ObjectName, 'OBJECT', required.PermissionName), 0) <> 1
                 )
                     THROW 51045, 'Required security or business write permissions are unavailable.', 1;
+
+                IF @tenantMode = 0 AND (
+                    COALESCE(HAS_PERMS_BY_NAME(N'dbo.Warehouses', 'OBJECT', 'INSERT'), 0) <> 1 OR
+                    COALESCE(HAS_PERMS_BY_NAME(N'dbo.Warehouses', 'OBJECT', 'UPDATE'), 0) <> 1 OR
+                    COALESCE(HAS_PERMS_BY_NAME(N'dbo.Warehouses', 'OBJECT', 'DELETE'), 0) <> 1)
+                    THROW 51045, 'Required business write permissions are unavailable.', 1;
 
                 IF @administrationWrites = 1 AND COL_LENGTH(N'dbo.AdministrationAudit', N'PermissionDelta') IS NULL
                     THROW 51044, 'Administration audit schema is unavailable.', 1;
@@ -100,6 +113,7 @@ internal sealed class OperationsHealth(IConfiguration configuration, ILogger<Ope
                     THROW 51045, 'Required administration write permissions are unavailable.', 1;
                 """;
             command.Parameters.Add("@administrationReads", SqlDbType.Bit).Value = administrationReads;
+            command.Parameters.Add("@tenantMode", SqlDbType.Bit).Value = tenantMode.Enabled;
             command.Parameters.Add("@administrationWrites", SqlDbType.Bit).Value = administrationWrites;
             await command.ExecuteNonQueryAsync(deadline.Token);
             if (Interlocked.Exchange(ref databaseUnavailable, 0) != 0)

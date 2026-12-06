@@ -2,7 +2,7 @@
 
 namespace SerenityApi.Migrations.DefaultDB;
 
-[DefaultDB, MigrationKey(20261105_1300)]
+[FluentMigrator.Tags("db:LegacyWarehouse"), MigrationKey(20261105_1300)]
 public sealed class DefaultDB_20261105_1300_Warehouses : AutoReversingMigration
 {
     public override void Up()

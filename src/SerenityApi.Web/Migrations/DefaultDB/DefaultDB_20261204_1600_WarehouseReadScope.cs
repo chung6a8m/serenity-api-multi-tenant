@@ -3,7 +3,7 @@ using System.Data;
 
 namespace SerenityApi.Migrations.DefaultDB;
 
-[DefaultDB, MigrationKey(20261204_1600)]
+[FluentMigrator.Tags("db:LegacyWarehouse"), MigrationKey(20261204_1600)]
 public sealed class DefaultDB_20261204_1600_WarehouseReadScope : Migration
 {
     public override void Up()

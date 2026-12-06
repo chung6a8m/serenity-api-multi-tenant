@@ -13,7 +13,7 @@ internal sealed class TenantTestDatabases(string controlConnection) : IAsyncDisp
         new(Guid.NewGuid(), Guid.NewGuid(), "tenant-b", $"SapiTenantB_{Guid.NewGuid():N}", 2)
     ];
 
-    internal async Task InitializeAsync()
+    internal async Task InitializeAsync(bool createProbes = true, string state = "ACTIVE")
     {
         await using var admin = new SqlConnection(Master);
         await admin.OpenAsync();
@@ -23,16 +23,17 @@ internal sealed class TenantTestDatabases(string controlConnection) : IAsyncDisp
         {
             SqlMapper.Execute(admin, $"CREATE DATABASE [{tenant.Catalog}]");
             created.Add(tenant.Catalog);
-            SqlMapper.Execute(admin, $"""
-                CREATE TABLE [{tenant.Catalog}].dbo.IsolationProbe (Id int PRIMARY KEY, Marker int NOT NULL);
-                INSERT [{tenant.Catalog}].dbo.IsolationProbe VALUES (1, @Marker);
-                """, new { tenant.Marker });
+            if (createProbes)
+                SqlMapper.Execute(admin, $"""
+                    CREATE TABLE [{tenant.Catalog}].dbo.IsolationProbe (Id int PRIMARY KEY, Marker int NOT NULL);
+                    INSERT [{tenant.Catalog}].dbo.IsolationProbe VALUES (1, @Marker);
+                    """, new { tenant.Marker });
             SqlMapper.Execute(control, """
                 INSERT platform.Organizations (OrganizationId, Code, DisplayName)
                 VALUES (@OrganizationId, @ConnectionKey, @ConnectionKey);
                 INSERT platform.Tenants (TenantId, OrganizationId, Code, DisplayName, State, ConnectionKey)
-                VALUES (@TenantId, @OrganizationId, 'store', @ConnectionKey, 'ACTIVE', @ConnectionKey);
-                """, tenant);
+                VALUES (@TenantId, @OrganizationId, 'store', @ConnectionKey, @state, @ConnectionKey);
+                """, new { tenant.TenantId, tenant.OrganizationId, tenant.ConnectionKey, state });
         }
     }
 
