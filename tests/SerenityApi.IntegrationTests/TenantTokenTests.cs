@@ -117,6 +117,48 @@ public sealed class TenantTokenTests
         Assert.Equal(new[] { 1, 2 }, await pair.ReadMarkersAsync());
     }
 
+    [Fact]
+    public async Task ManagedClientMustRetainBothRegistrationAndTenantGrant()
+    {
+        await using var fixture = new TenantManagedAuthenticationFixture();
+        await fixture.InitializeAsync();
+        await using var pair = new TenantTestDatabases(fixture.ConnectionString);
+        await pair.InitializeAsync();
+        await using var control = new SqlConnection(fixture.ConnectionString);
+        await control.OpenAsync(Cancellation);
+        var a = pair.Tenants[0];
+        var b = pair.Tenants[1];
+        var user = await CreateUser(fixture, "tenant-managed-client", allowRead: false);
+        var clientId = ManagedClientAuthenticationFixture.ClientId;
+        var callback = ManagedClientAuthenticationFixture.Callback;
+        SqlMapper.Execute(control, """
+            INSERT platform.TenantMemberships (TenantId, UserId) VALUES (@TenantId, @Id), (@Other, @Id);
+            INSERT platform.TenantClients (TenantId, ClientId) VALUES (@TenantId, @clientId);
+            """, new { a.TenantId, Other = b.TenantId, user.Id, clientId });
+
+        using var client = fixture.CreateClient();
+        var request = AuthorizationRequest.Create(clientId: clientId, redirectUri: callback, scope: "warehouse.read offline_access");
+        var requestA = request with { Path = QueryHelpers.AddQueryString(request.Path, "tenant", a.TenantId.ToString("D")) };
+        var requestB = request with { Path = QueryHelpers.AddQueryString(request.Path, "tenant", b.TenantId.ToString("D")) };
+        var code = await GrantCode(client, user, requestA);
+        await AssertDeniedAsync(client, requestB);
+        using var exchange = await ExchangeCode(client, code, requestA.Verifier, clientId, callback);
+        var (access, refresh) = await ReadTokensAsync(exchange);
+        using var profile = await MeAsync(client, access, b.TenantId);
+        Assert.Equal(HttpStatusCode.OK, profile.StatusCode);
+
+        await fixture.ReconcileAsync(enabled: false, Cancellation);
+        using var denied = await MeAsync(client, access, a.TenantId);
+        Assert.Equal(HttpStatusCode.Unauthorized, denied.StatusCode);
+        using var deniedRefresh = await RefreshAsync(client, refresh, clientId: clientId);
+        Assert.Equal(HttpStatusCode.Unauthorized, deniedRefresh.StatusCode);
+        using var error = JsonDocument.Parse(await deniedRefresh.Content.ReadAsStringAsync(Cancellation));
+        Assert.Equal("invalid_client", error.RootElement.GetProperty("error").GetString());
+        await fixture.ReconcileAsync(enabled: true, Cancellation);
+        using var reenabled = await MeAsync(client, access, a.TenantId);
+        Assert.Equal(HttpStatusCode.Unauthorized, reenabled.StatusCode);
+    }
+
     private static AuthorizationRequest RequestFor(Guid tenant)
     {
         var request = AuthorizationRequest.Create(clientId: ClientId, redirectUri: Callback,
@@ -162,11 +204,12 @@ public sealed class TenantTokenTests
         return (json.RootElement.GetProperty("access_token").GetString()!, json.RootElement.GetProperty("refresh_token").GetString()!);
     }
 
-    private static async Task<HttpResponseMessage> RefreshAsync(HttpClient client, string refresh, Guid? tenant = null)
+    private static async Task<HttpResponseMessage> RefreshAsync(HttpClient client, string refresh, Guid? tenant = null,
+        string clientId = ClientId)
     {
         var fields = new Dictionary<string, string>
         {
-            ["grant_type"] = "refresh_token", ["client_id"] = ClientId, ["refresh_token"] = refresh
+            ["grant_type"] = "refresh_token", ["client_id"] = clientId, ["refresh_token"] = refresh
         };
         if (tenant.HasValue)
             fields.Add("tenant", tenant.Value.ToString("D"));
@@ -179,4 +222,15 @@ internal sealed class TenantAuthenticationFixture : ApiFixture
 {
     protected override bool EnableAuthentication => true;
     protected override void ConfigureHost(IWebHostBuilder builder) => builder.UseSetting("MultiTenancy:Enabled", "true");
+}
+
+internal sealed class TenantManagedAuthenticationFixture : ManagedClientAuthenticationFixture
+{
+    protected override bool SeedLegacyWarehouse => false;
+
+    protected override void ConfigureHost(IWebHostBuilder builder)
+    {
+        base.ConfigureHost(builder);
+        builder.UseSetting("MultiTenancy:Enabled", "true");
+    }
 }

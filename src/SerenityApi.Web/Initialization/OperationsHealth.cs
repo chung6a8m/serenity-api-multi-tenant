@@ -58,8 +58,31 @@ internal sealed class OperationsHealth(IConfiguration configuration, ILogger<Ope
                     SELECT TOP (0) TenantId, UserId, RoleId FROM platform.TenantUserRoles;
                     SELECT TOP (0) TenantId, RoleId, PermissionKey FROM platform.TenantRolePermissions;
                     SELECT TOP (0) TenantId, UserId, PermissionKey, Granted FROM platform.TenantUserPermissions;
+                    SELECT TOP (0) TenantId, Revision, Operation FROM platform.TenantAclAudit;
+                    IF EXISTS (
+                        SELECT 1 FROM (VALUES (N'TenantRoles'), (N'TenantUserRoles'),
+                            (N'TenantRolePermissions'), (N'TenantUserPermissions')) AS objects(Name)
+                        WHERE NOT EXISTS (
+                            SELECT 1 FROM sys.triggers AS t
+                            WHERE t.parent_id = OBJECT_ID(N'platform.' + objects.Name, N'U')
+                                AND t.name = objects.Name + N'_AdvanceAclVersion' AND t.is_disabled = 0
+                        )
+                    )
+                        THROW 51044, 'Tenant ACL version triggers are unavailable.', 1;
                     IF COALESCE(HAS_PERMS_BY_NAME(N'platform.TenantMemberships', 'OBJECT', 'UPDATE'), 0) <> 1
                         THROW 51045, 'Required tenant session write permissions are unavailable.', 1;
+                    IF @administrationWrites = 1 AND EXISTS (
+                        SELECT 1 FROM (VALUES
+                            (N'platform.TenantRoles', N'INSERT'), (N'platform.TenantRoles', N'UPDATE'),
+                            (N'platform.TenantRoles', N'DELETE'), (N'platform.TenantUserRoles', N'INSERT'),
+                            (N'platform.TenantUserRoles', N'DELETE'), (N'platform.TenantUserPermissions', N'INSERT'),
+                            (N'platform.TenantUserPermissions', N'UPDATE'), (N'platform.TenantUserPermissions', N'DELETE'),
+                            (N'platform.TenantRolePermissions', N'INSERT'), (N'platform.TenantRolePermissions', N'DELETE'),
+                            (N'platform.TenantAclAudit', N'INSERT')
+                        ) AS required(ObjectName, PermissionName)
+                        WHERE COALESCE(HAS_PERMS_BY_NAME(required.ObjectName, 'OBJECT', required.PermissionName), 0) <> 1
+                    )
+                        THROW 51045, 'Required tenant administration write permissions are unavailable.', 1;
                 END
                 ELSE
                     SELECT TOP (0) * FROM dbo.Warehouses;
@@ -94,10 +117,10 @@ internal sealed class OperationsHealth(IConfiguration configuration, ILogger<Ope
                     COALESCE(HAS_PERMS_BY_NAME(N'dbo.Warehouses', 'OBJECT', 'DELETE'), 0) <> 1)
                     THROW 51045, 'Required business write permissions are unavailable.', 1;
 
-                IF @administrationWrites = 1 AND COL_LENGTH(N'dbo.AdministrationAudit', N'PermissionDelta') IS NULL
+                IF @tenantMode = 0 AND @administrationWrites = 1 AND COL_LENGTH(N'dbo.AdministrationAudit', N'PermissionDelta') IS NULL
                     THROW 51044, 'Administration audit schema is unavailable.', 1;
 
-                IF @administrationWrites = 1 AND EXISTS (
+                IF @tenantMode = 0 AND @administrationWrites = 1 AND EXISTS (
                     SELECT 1
                     FROM (VALUES
                         (N'dbo.Users', N'INSERT'),
