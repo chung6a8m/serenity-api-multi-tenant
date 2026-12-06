@@ -270,6 +270,68 @@ public sealed class TenantRegistryOperationTests
     }
 
     [Fact]
+    public async Task InvalidTenantLabelsAreRejectedByCommandAndTableWithoutWritingReceipts()
+    {
+        await using var fixture = new ApiFixture();
+        await fixture.InitializeAsync();
+        await using var control = await OpenAsync(fixture.ConnectionString);
+        var organization = await CreateOrganizationAsync(control);
+        var registry = new TenantRegistry(fixture.ConnectionString);
+        var operation = Guid.NewGuid();
+        const string insert = """
+            INSERT platform.Tenants (TenantId, OrganizationId, Code, DisplayName)
+            VALUES (NEWID(), @Org, @Code, @Name);
+            """;
+
+        (string Code, string Name)[] invalid =
+        [
+            ("\t", "Valid name"), ("\r\n", "Valid name"), ("\testore", "Valid name"),
+            ("store\t", "Valid name"), ("st\0ore", "Valid name"), ("store room", "Valid name"),
+            ("stóre", "Valid name"), ("-store", "Valid name"), ("store-", "Valid name"),
+            ("store--room", "Valid name"), ("store", "\n"), ("store", "\tStore"),
+            ("store", "Store\r"), ("store", "Store\0Room"), ("store", "Store\u0085Room"), ("store", "Store\u2028Room"),
+            ("store", " \u00A0\u2003\u3000"), ("store", "\u200B\uFEFF")
+        ];
+        foreach (var (code, name) in invalid)
+        {
+            Assert.Equal("InvalidRegistryCommand", (await Assert.ThrowsAsync<TenantRegistryException>(() =>
+                registry.CreateAsync(organization, operation, code, name, TestToken))).Code);
+            Assert.Equal(547, (await Assert.ThrowsAsync<SqlException>(() =>
+                ExecuteAsync(control, insert, ("@Org", organization), ("@Code", code), ("@Name", name)))).Number);
+        }
+        Assert.Equal(0, SqlMapper.Query<int>(control, "SELECT COUNT(*) FROM platform.Tenants").Single());
+        Assert.Equal(0, SqlMapper.Query<int>(control, "SELECT COUNT(*) FROM platform.TenantRegistryAudit").Single());
+
+        var created = await registry.CreateAsync(organization, operation, "North-2", "Kho Hà Nội 🏬", TestToken);
+        Assert.Equal("PENDING", created.State);
+        Assert.Equal("North-2", SqlMapper.Query<string>(control, "SELECT Code FROM platform.Tenants").Single());
+        Assert.Equal("Kho Hà Nội 🏬", SqlMapper.Query<string>(control, "SELECT DisplayName FROM platform.Tenants").Single());
+        Assert.Equal(547, (await Assert.ThrowsAsync<SqlException>(() => ExecuteAsync(control,
+            "UPDATE platform.Tenants SET DisplayName = NCHAR(9) WHERE TenantId = @Tenant",
+            ("@Tenant", created.TenantId)))).Number);
+    }
+
+    [Fact]
+    public async Task UpgradeRejectsExistingInvalidTenantLabelsWithoutRewritingData()
+    {
+        await using var fixture = new Mt01aFixture();
+        await fixture.InitializeAsync();
+        await using var control = await OpenAsync(fixture.ConnectionString);
+        var organization = await CreateOrganizationAsync(control);
+        await ExecuteAsync(control, """
+            INSERT platform.Tenants (TenantId, OrganizationId, Code, DisplayName)
+            VALUES (NEWID(), @Org, NCHAR(9), N'Existing tenant');
+            """, ("@Org", organization));
+
+        var error = Assert.ThrowsAny<Exception>(() => BootstrapMigrations.Apply(fixture.Host.Services));
+        Assert.Contains("CK_PlatformTenants_RegistryLabels", error.ToString(), StringComparison.Ordinal);
+        Assert.Equal(9, SqlMapper.Query<int>(control, "SELECT UNICODE(Code) FROM platform.Tenants").Single());
+        Assert.Equal(0, SqlMapper.Query<int>(control, "SELECT COUNT(*) FROM VersionInfo WHERE Version = 20261206150000").Single());
+        Assert.Null(SqlMapper.Query<int?>(control, "SELECT OBJECT_ID(N'platform.TenantRegistryAudit')").Single());
+        Assert.Null(SqlMapper.Query<int?>(control, "SELECT OBJECT_ID(N'platform.AreTenantLabelsValid')").Single());
+    }
+
+    [Fact]
     public async Task UpgradeFromMt01aPreservesExistingTenantAndRepeatedMigrationPreservesReceipt()
     {
         await using var fixture = new Mt01aFixture();

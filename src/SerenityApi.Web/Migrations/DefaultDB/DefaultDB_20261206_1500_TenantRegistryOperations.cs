@@ -8,6 +8,53 @@ public sealed class DefaultDB_20261206_1500_TenantRegistryOperations : Migration
     public override void Up()
     {
         Execute.Sql("""
+            CREATE FUNCTION platform.AreTenantLabelsValid(@Code nvarchar(max), @DisplayName nvarchar(max))
+            RETURNS bit
+            WITH SCHEMABINDING
+            AS
+            BEGIN
+                IF @Code IS NULL OR DATALENGTH(@Code) NOT BETWEEN 2 AND 128 OR
+                    @DisplayName IS NULL OR DATALENGTH(@DisplayName) NOT BETWEEN 2 AND 400
+                    RETURN 0;
+
+                DECLARE @Hyphen int = UNICODE(N'-');
+                DECLARE @Index int = 1, @CodeUnit int, @PreviousUnit int = @Hyphen;
+                DECLARE @Length int = DATALENGTH(@Code) / 2;
+                WHILE @Index <= @Length
+                BEGIN
+                    -- Use UTF-16 units under BIN2 to reject even embedded NUL and avoid collation equivalence.
+                    SET @CodeUnit = UNICODE(SUBSTRING(@Code COLLATE Latin1_General_100_BIN2, @Index, 1));
+                    IF @CodeUnit IS NULL OR NOT (@CodeUnit BETWEEN 48 AND 57 OR @CodeUnit BETWEEN 65 AND 90 OR
+                        @CodeUnit BETWEEN 97 AND 122 OR
+                        (@CodeUnit = @Hyphen AND @PreviousUnit <> @Hyphen AND @Index < @Length))
+                        RETURN 0;
+                    SET @PreviousUnit = @CodeUnit;
+                    SET @Index += 1;
+                END
+
+                DECLARE @HasText bit = 0;
+                SET @Index = 1;
+                SET @Length = DATALENGTH(@DisplayName) / 2;
+                WHILE @Index <= @Length
+                BEGIN
+                    SET @CodeUnit = UNICODE(SUBSTRING(@DisplayName COLLATE Latin1_General_100_BIN2, @Index, 1));
+                    IF @CodeUnit IS NULL OR @CodeUnit < 32 OR @CodeUnit BETWEEN 127 AND 159 OR @CodeUnit IN (8232, 8233)
+                        RETURN 0;
+                    -- Unicode spaces, zero-width space and BOM alone do not form a display name.
+                    IF @CodeUnit NOT IN (32, 160, 5760, 8203, 8239, 8287, 12288, 65279)
+                        AND @CodeUnit NOT BETWEEN 8192 AND 8202
+                        SET @HasText = 1;
+                    SET @Index += 1;
+                END
+
+                RETURN @HasText;
+            END;
+            """);
+
+        Execute.Sql("""
+            ALTER TABLE platform.Tenants WITH CHECK ADD CONSTRAINT CK_PlatformTenants_RegistryLabels
+                CHECK (platform.AreTenantLabelsValid(Code, DisplayName) = 1);
+
             CREATE TABLE platform.TenantRegistryAudit
             (
                 OrganizationId uniqueidentifier NOT NULL,
@@ -58,10 +105,7 @@ public sealed class DefaultDB_20261206_1500_TenantRegistryOperations : Migration
                 DECLARE @RequestHash binary(32);
                 IF @Operation = 1
                 BEGIN
-                    IF @TenantId IS NOT NULL OR @Code IS NULL OR @DisplayName IS NULL OR
-                        LEN(TRIM(@Code)) = 0 OR DATALENGTH(@Code) > 128 OR
-                        DATALENGTH(@Code) <> DATALENGTH(TRIM(@Code)) OR
-                        LEN(TRIM(@DisplayName)) = 0 OR DATALENGTH(@DisplayName) > 400
+                    IF @TenantId IS NOT NULL OR platform.AreTenantLabelsValid(@Code, @DisplayName) = 0
                         THROW 51100, 'Invalid registry command.', 1;
                     SET @RequestHash = HASHBYTES('SHA2_256',
                         HASHBYTES('SHA2_256', @Code) + HASHBYTES('SHA2_256', @DisplayName));
