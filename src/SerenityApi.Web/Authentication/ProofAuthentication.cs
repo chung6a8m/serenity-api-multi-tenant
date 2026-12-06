@@ -82,6 +82,7 @@ internal static class ProofAuthentication
         services.AddScoped<AccountSignInGate>();
         services.AddScoped<TenantTokenAuthority>();
         services.AddScoped<TenantAclStore>();
+        services.AddScoped<TenantWorkerScope>();
         services.AddSingleton<TenantPermissionCache>();
         services.AddScoped<AccountSecurityStore>();
         services.AddScoped<IAccountTokenRevoker, AccountTokenRevoker>();
