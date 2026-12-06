@@ -1,6 +1,6 @@
 ﻿# Kiến trúc và luồng multi-tenant (MT-00 design baseline)
 
-> Khi bật `MultiTenancy:Enabled`, Control Plane giữ Users/OpenIddict, membership, ACL và registry. Provisioning xác minh catalog tenant trước khi kích hoạt. Warehouse List/Retrieve/Lookup dùng kết nối tenant đã xác minh. Các route ghi thuộc MT-05B và hợp đồng OpenAPI/SDK tenant thuộc MT-06. Xem [bằng chứng hiện tại](acceptance.md).
+> Khi bật `MultiTenancy:Enabled`, Control Plane giữ Users/OpenIddict, membership, ACL và registry. Provisioning xác minh catalog tenant trước khi kích hoạt. Warehouse dùng catalog đã xác minh cho List/Retrieve/Lookup và Create/Update/Delete. Phép ghi cần migration audit tại catalog đó. Hợp đồng OpenAPI/SDK tenant thuộc MT-06. Xem [bằng chứng hiện tại](acceptance.md).
 
 ## 1. Ranh giới dữ liệu
 

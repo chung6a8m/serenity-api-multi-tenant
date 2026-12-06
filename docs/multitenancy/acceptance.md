@@ -54,12 +54,15 @@ kiểm chứng tích hợp CI thuộc các mốc tiếp theo.
 | MT-ACL-01/03/04/05 | **LOCAL_VERIFIED** | Admin và thành viên bị scope theo tenant; quyền được cấp/thu hồi quan sát qua cache đã làm nóng. Lookup, reference, tree, revision conflict và audit được thử trên SQL thật. [MT-04A](../evidence/MT-04A/closeout.md) · [MT-04B](../evidence/MT-04B/closeout.md) |
 | MT-ACL-02 | **PARTIAL_LOCAL_VERIFIED** | Super-admin global không có bypass tenant ACL. Warehouse HTTP tenant còn đóng; test data-plane thuộc MT-05. [MT-04A](../evidence/MT-04A/closeout.md) |
 
-## Bằng chứng local MT-05A
+## Bằng chứng local MT-05A và MT-05B
 
 | ID | Trạng thái | Tình huống đã kiểm chứng |
 | --- | --- | --- |
 | MT-DATA-01 | **LOCAL_VERIFIED** | List, Retrieve và Lookup qua HTTP trả dữ liệu A/B đúng bearer khi Warehouse ID/code trùng. Header và ID do client cung cấp không đổi catalog. Owner scope áp dụng cùng bộ lọc. [MT-05A](../evidence/MT-05A/closeout.md) |
 | MT-ACL-02, MT-DB-01/02 | **LOCAL_VERIFIED** | Warehouse từ chối global super-admin thiếu tenant grant. Mapping sai giữa A/B trả 503, tenant A vẫn đọc được. [MT-05A](../evidence/MT-05A/closeout.md) |
+| MT-DATA-02 | **LOCAL_VERIFIED** | Create cùng code ở A/B thành công độc lập. Dùng token A và header B chỉ sửa/xóa A. TenantId giả bị từ chối. ID chỉ có ở B và bản ghi của owner khác trả 404. Version B dùng với ID trùng ở A trả 409. [MT-05B](../evidence/MT-05B/closeout.md) |
+| MT-DATA-03 | **LOCAL_VERIFIED** | Hai request cùng version chờ cùng khóa SQL, một commit và một 409. Lỗi ở audit rollback cả dữ liệu lẫn audit. Thu hồi quyền chờ qua commit khi phiên Control Plane vẫn giữ khóa; request sau thu hồi bị từ chối. [MT-05B](../evidence/MT-05B/closeout.md) |
+| MT-DATA-04 | **PARTIAL_LOCAL_VERIFIED** | Audit Create/Update/Delete ghi actor, owner, tenant, tổ chức, client và version đúng catalog. Lookup có bằng chứng ở MT-05A; export thuộc phạm vi kiểm chứng tiếp theo nếu mở surface này. [MT-05B](../evidence/MT-05B/closeout.md) |
 
 ## Trạng thái acceptance sau MT-01A (2026-12-06)
 
