@@ -73,6 +73,16 @@ kiểm chứng tích hợp CI thuộc các mốc tiếp theo.
 
 Xem [closeout MT-06](../evidence/MT-06/closeout.md) cho lệnh và giới hạn kiểm chứng.
 
+## Bằng chứng local MT-07
+
+| ID | Trạng thái | Tình huống đã kiểm chứng |
+| --- | --- | --- |
+| MT-OPS-01 | **LOCAL_VERIFIED** | Suspend chờ công việc A đang giữ khóa kết thúc. Sau commit, API, refresh và worker gate từ chối token hoặc binding cũ của A. B tiếp tục phục vụ trên catalog riêng. |
+| MT-OPS-02 | **LOCAL_VERIFIED** | SQL Server phục hồi backup catalog nghiệp vụ A, trong khi ACL tại Control Plane vẫn giữ quyền đã thu hồi. Restore từ chối catalog B, drift và rowversion cũ. Đăng nhập mới nhận quyền hiện tại. |
+| MT-OPS-03 | **LOCAL_VERIFIED** | Decommission yêu cầu receipt phê duyệt đúng tenant và revision. Hai role SQL thực thi riêng. Catalog và dữ liệu A còn nguyên sau chuyển trạng thái, trong khi B tiếp tục phục vụ. |
+
+Xem [closeout MT-07](../evidence/MT-07/closeout.md) cho lệnh, kiểm chứng xoay khóa và giới hạn.
+
 ## Trạng thái acceptance sau MT-01A (2026-12-06)
 
 MT-01A chỉ kiểm chứng **schema Control Plane trên SQL Server thật** tại PR HEAD `4f5925b9`, merge `fffab2f8`. [Hồ sơ closeout](../evidence/MT-01A/closeout.md).

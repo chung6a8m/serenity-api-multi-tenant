@@ -55,7 +55,7 @@ Global Users và OpenIddict ở Control Plane. Principal dùng subject và canon
 
 ## 4. Quy trình vận hành
 
-Create tenant → ghi Pending + idempotency key → provisioning DB → migrate + seed/check → verify độc lập → Active. Khi lỗi: Failed, dữ liệu còn để forensic/repair, không tự Active. Suspend đổi status/revision và thu hồi quyền ngay; decommission cần approval/audit, **không tự xóa database**. Restore kiểm tra lại registry/permission epoch trước khi mở giao dịch.
+Create tenant → ghi Pending + idempotency key → provisioning DB → migrate + seed/check → verify độc lập → Active. Khi provisioning lỗi, tenant vào Failed và dữ liệu còn để sửa chữa. Suspend tăng revision và chặn phiên cũ sau commit. Restore xác minh catalog rồi mở lại tenant đã suspend bằng revision mới. Retire kết thúc phục vụ và cho phép phê duyệt decommission. Decommission giữ database và ghi audit. Xem [quy trình MT-07](tenant-lifecycle.md).
 
 ## 5. Điều kiện đủ để công bố multi-tenant
 

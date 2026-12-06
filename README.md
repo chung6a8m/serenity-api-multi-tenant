@@ -24,7 +24,7 @@ Web API nhiều tenant trên **ASP.NET Core 10, Serenity 10.12.0, SQL Server và
 
 Tại MT-00, ứng dụng tiếp tục chạy theo hợp đồng của repo nguồn: xem [hướng dẫn bootstrap](docs/operations/bootstrap.md), [authentication lifecycle](docs/security/authentication-lifecycle.md) và [API contract](docs/contracts/api-contract.md). Các tài liệu `docs/evidence/SAPI-*` và ADR-001–006 là **chứng cứ lịch sử của repo nguồn**, không phải kết quả kiểm chứng đa tenant.
 
-Bước code tiếp theo là **MT-06** cho OpenAPI và SDK theo tenant. Bật chế độ tenant bằng `MultiTenancy:Enabled=true` trên Control Plane mới. Xem [cấu hình provisioning](docs/evidence/MT-03B/closeout.md), [cấp quyền tenant](docs/evidence/MT-04B/closeout.md) và [upgrade catalog Warehouse](docs/evidence/MT-05B/closeout.md). Việc chuyển dữ liệu legacy cần inventory, backup, rehearsal restore và cutover riêng.
+Bật chế độ tenant bằng `MultiTenancy:Enabled=true` trên Control Plane đã migrate. Xem [cấu hình provisioning](docs/evidence/MT-03B/closeout.md), [cấp quyền tenant](docs/evidence/MT-04B/closeout.md), [upgrade catalog Warehouse](docs/evidence/MT-05B/closeout.md), [hợp đồng tenant](docs/contracts/tenant-v1.md) và [quy trình vòng đời tenant](docs/multitenancy/tenant-lifecycle.md). Việc chuyển dữ liệu legacy cần inventory, backup, diễn tập restore và cutover riêng.
 
 Repo nguồn (snapshot): https://github.com/chung6a8m/serenity-api/tree/288a1c714e9f9d206705ef6227654c017e6a33fd
 

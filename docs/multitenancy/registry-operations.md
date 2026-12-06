@@ -4,6 +4,8 @@ CLI `--tenant-registry` dành cho System operator có quyền ở Control Plane.
 
 ## Quyền truy cập
 
+Các lệnh restore, retire và decommission thuộc [quy trình vòng đời MT-07](tenant-lifecycle.md).
+
 - Cấu hình `ConnectionStrings:TenantRegistryOperator` qua nguồn bí mật của môi trường. Với biến môi trường dùng `ConnectionStrings__TenantRegistryOperator`. Kết nối phải trỏ đến Control Plane đã migrate.
 - DBA cấp user SQL riêng cho từng operator hoặc danh tính automation và chỉ cấp role `TenantRegistryOperator` để thực thi `platform.ApplyTenantRegistryCommand`. Role có quyền thao tác registry ở scope System. Danh tính chạy HTTP host không cần role này. Audit dùng SQL `ORIGINAL_LOGIN()`, nên nhiều người dùng chung một SQL login sẽ có cùng actor trong audit.
 - Dùng Organization ID đã có trong Control Plane. Cấp quyền theo Organization và tạo organizations nằm ngoài CLI này.

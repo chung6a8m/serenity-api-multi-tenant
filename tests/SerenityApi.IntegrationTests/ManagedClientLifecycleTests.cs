@@ -383,12 +383,37 @@ public class ManagedClientAuthenticationFixture : AuthenticationFixture
             .RunAsync(ManagedClientRegistration.ReadManifest(desired), apply: true, adopt: null, cancellationToken);
     }
 
-    private void AddCertificate(string setting, X509KeyUsageFlags usage)
+    internal Task RollTokenKeysAsync(CancellationToken cancellationToken)
+    {
+        foreach (var (setting, usage) in new[]
+        {
+            ("Signing", X509KeyUsageFlags.DigitalSignature), ("Encryption", X509KeyUsageFlags.KeyEncipherment)
+        })
+        {
+            var prefix = "Authentication:Keys:" + setting + ":";
+            settings[prefix + "1:Path"] = settings[prefix + "0:Path"];
+            settings[prefix + "1:Password"] = settings[prefix + "0:Password"];
+            AddCertificate(setting, usage, days: 14);
+        }
+        return RestartAsync(cancellationToken);
+    }
+
+    internal Task RemoveOverlapKeysAsync(CancellationToken cancellationToken)
+    {
+        foreach (var setting in new[] { "Signing", "Encryption" })
+        {
+            settings.Remove("Authentication:Keys:" + setting + ":1:Path");
+            settings.Remove("Authentication:Keys:" + setting + ":1:Password");
+        }
+        return RestartAsync(cancellationToken);
+    }
+
+    private void AddCertificate(string setting, X509KeyUsageFlags usage, int days = 7)
     {
         using var rsa = RSA.Create(2048);
         var request = new CertificateRequest("CN=SAPI synthetic", rsa, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
         request.CertificateExtensions.Add(new X509KeyUsageExtension(usage, true));
-        using var certificate = request.CreateSelfSigned(DateTimeOffset.UtcNow.AddMinutes(-5), DateTimeOffset.UtcNow.AddDays(7));
+        using var certificate = request.CreateSelfSigned(DateTimeOffset.UtcNow.AddMinutes(-5), DateTimeOffset.UtcNow.AddDays(days));
         var path = Path.Combine(directory.FullName, certificate.Thumbprint + ".pfx");
         var password = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
         File.WriteAllBytes(path, certificate.Export(X509ContentType.Pfx, password));
