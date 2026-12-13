@@ -12,7 +12,7 @@ Tài liệu này mô tả baseline đã triển khai và các yêu cầu còn ph
 
 | Thành phần | Baseline đã triển khai | Nguồn cấu hình và bằng chứng |
 | --- | --- | --- |
-| Runtime/SDK | Target `net10.0`, SDK `10.0.404`, `rollForward=disable`; publish framework-dependent | [global.json](../../global.json), [publisher](../../scripts/Publish-SapiHost.ps1). Runtime của mỗi lượt được ghi trong evidence; máy đích cần ASP.NET Core Runtime 10 tương thích |
+| Runtime/SDK | Target `net10.0`, SDK `10.0.405`, `rollForward=disable`; publish framework-dependent | [global.json](../../global.json), [publisher](../../scripts/Publish-SapiHost.ps1). Máy đích cần ASP.NET Core Runtime `10.0.16` hoặc bản vá mới hơn trong dòng `10.0`. Runtime của mỗi lượt được ghi trong evidence. |
 | Serenity | Packages `10.12.0`, dùng binaries upstream nguyên bản | [Package pins](../../Directory.Packages.props), [host lock](../../src/SerenityApi.Web/packages.lock.json), [inventory 04B](../evidence/SAPI-04B/inventory.md) |
 | Serene seed | Source tại `96f7432b8a8616bc545c010dcc47346d38a6c21b`, bảo trì trong ứng dụng | [Seed provenance](../../src/SerenityApi.Web/Upstream/README.md), [upstream baseline](../references/upstream-baseline.md). Package metadata và source seed được ghi riêng |
 | OpenIddict | `7.10.1`, official EF Core stores; source `101aeb482264eed64c1b4b34bf8be11a50ff826b` | [Pins/lock](../../Directory.Packages.props), [inventory 04B](../evidence/SAPI-04B/inventory.md). OpenIddict 8 preview chỉ là candidate rehearsal, không thay pin bàn giao |
@@ -145,7 +145,7 @@ Các ngưỡng rate limit, timeout, số kết nối và kích thước upload c
 6. Chạy contract và lifecycle acceptance theo release scope, gồm cookie-only bị từ chối, CSRF route cookie, refresh/revocation và paging limits.
 7. Restart host với cùng persistent state và chạy proof `04A`; chỉ mở traffic tương ứng khi đạt điều kiện phát hành.
 
-Chạy [quy trình publish và xác minh manifest](sapi-04a-recovery.md) trước khi chuyển bản phát hành sang máy chủ. Bản publish framework-dependent cần ASP.NET Core Runtime 10 tương thích trên máy đích.
+Chạy [quy trình publish và xác minh manifest](sapi-04a-recovery.md) trước khi chuyển bản phát hành sang máy chủ. Trước khi khởi động host trên máy đích, dùng đúng bản `dotnet` của dịch vụ để chạy `dotnet --list-runtimes`. Xác nhận cả `Microsoft.AspNetCore.App` và `Microsoft.NETCore.App` đều có phiên bản `10.0.16` hoặc bản vá mới hơn trong dòng `10.0`. [Bản vá bảo mật .NET 10.0.16](https://github.com/dotnet/core/blob/main/release-notes/10.0/10.0.16/10.0.16.md)
 
 ## 10. Backup, restore và sự cố
 

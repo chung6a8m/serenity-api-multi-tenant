@@ -156,6 +156,15 @@ jobs:
         with:
           node-version: '26.13.1'
           package-manager-cache: false
+      - name: Trust the test HTTPS certificate
+        shell: pwsh
+        run: |
+          $certificate = Join-Path $env:RUNNER_TEMP 'sapi-https-dev.cer'
+          dotnet dev-certs https --export-path $certificate --format PEM
+          if ($LASTEXITCODE) { throw 'Could not export the public test HTTPS certificate.' }
+          # The hosted Windows runner can import into the machine root store without a desktop prompt.
+          certutil.exe -addstore Root $certificate
+          if ($LASTEXITCODE) { throw 'Could not trust the test HTTPS certificate.' }
       - name: Run published host with tenant and baseline clients
         shell: pwsh
         run: |
@@ -167,8 +176,6 @@ jobs:
               if (!$found) { throw "$tool is required on the runner." }
               $env:Path = $found.DirectoryName + [IO.Path]::PathSeparator + $env:Path
           }
-          dotnet dev-certs https --trust
-          if ($LASTEXITCODE) { throw 'Could not trust the test HTTPS certificate.' }
           SqlLocalDB.exe create SapiMt08CI -s
           if ($LASTEXITCODE) { throw 'Could not start the synthetic LocalDB instance.' }
           try {

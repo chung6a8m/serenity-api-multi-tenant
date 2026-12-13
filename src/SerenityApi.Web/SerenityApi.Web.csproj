@@ -10,6 +10,8 @@
     <InternalsVisibleTo Include="SerenityApi.IntegrationTests" />
     <EmbeddedResource Include="../../docs/contracts/warehouse-proof.openapi.json" LogicalName="WarehouseProof.OpenApi" />
     <PackageReference Include="FluentMigrator.Runner.SqlServer" />
+    <!-- Override the transitive version for GHSA-jhxf-6qff-p2jg. -->
+    <PackageReference Include="Microsoft.Bcl.Cryptography" />
     <PackageReference Include="Microsoft.Data.SqlClient" />
     <PackageReference Include="Serenity.Extensions" />
     <PackageReference Include="Serenity.Net.Web" />
